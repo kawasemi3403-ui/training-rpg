@@ -3,9 +3,11 @@
 // 通れない: # 木  ~ 水  r 屋根  w 壁  % 石壁  L 灯籠
 // 触れると反応: I 宿屋  W 装備屋  S 道具屋  M 町長  V U 町の人  C 宝箱  Q 泉  B 番人  N ボス
 
+// foes: [[出現する敵のID（最大4体）], 出やすさ]
+
 export const MAPS = {
   town: {
-    name: 'ホタリの町', enemies: null, floor: '.', start: [7, 5], respawn: [3, 3],
+    name: 'ホタリの町', foes: null, floor: '.', start: [7, 5], respawn: [3, 3],
     rows: [
       '###############',
       '#.rrr..f..rrr.#',
@@ -26,7 +28,7 @@ export const MAPS = {
     exits: { E: { to: 'plain', at: [2, 13] } },
   },
   plain: {
-    name: 'そよぎ草原', enemies: [['puru', 6], ['toge', 4]], floor: '.',
+    name: 'そよぎ草原', foes: [[['puru'], 3], [['puru', 'puru'], 3], [['toge'], 2], [['puru', 'toge'], 2], [['crow'], 2], [['crow', 'puru'], 2]], floor: '.',
     rows: [
       '####################',
       '#....##....~~~..K..#',
@@ -54,7 +56,7 @@ export const MAPS = {
     },
   },
   forest: {
-    name: '霧の森', enemies: [['moth', 5], ['mush', 5]], floor: '.', dark: true,
+    name: '霧の森', foes: [[['moth'], 2], [['mush'], 2], [['jelly'], 2], [['moth', 'mush'], 2], [['moth', 'moth'], 1], [['jelly', 'mush'], 1], [['puru', 'puru', 'puru'], 2]], floor: '.', dark: true,
     rows: [
       '#################',
       '#C...#.....#...B#',
@@ -73,7 +75,7 @@ export const MAPS = {
     exits: { X: { to: 'plain', at: [17, 13] } },
   },
   tower: {
-    name: '古い灯台', enemies: [['armor', 7], ['mush', 3]], floor: '_', dark: true,
+    name: '古い灯台', foes: [[['armor'], 3], [['slate'], 2], [['wisp', 'wisp'], 2], [['slate', 'wisp'], 2], [['mush', 'jelly'], 1]], floor: '_', dark: true,
     rows: [
       '%%%%%%%%%%%%%',
       '%%%%__N__%%%%',

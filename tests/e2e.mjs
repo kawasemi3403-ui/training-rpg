@@ -6,10 +6,12 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENEMIES, JOBS } from '../js/data.js';
+import { JOBS } from '../js/data/jobs.js';
+import { ENEMIES } from '../js/data/enemies.js';
 import { MAPS, isExit, isWalkable, tileAt } from '../js/maps.js';
-import * as R from '../js/rules.js';
-import { SAVE_KEY, importCode, validate } from '../js/save.js';
+import * as P from '../js/party.js';
+import { OLD_SAVE_KEY, SAVE_KEY, importCode, validate } from '../js/save.js';
+import { makeState, oldSaves } from './helpers.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -69,13 +71,17 @@ async function inject(page, s) {
   await page.locator('#btn-continue').tap();
   await page.locator('#screen-field').waitFor();
 }
-function hero(patch = {}, exp = 0, job = 'sword') {
-  const s = R.newState('テスト', job);
-  R.gainExp(s, exp);
-  Object.assign(s, patch);
+const at = { map: 'plain', x: 5, y: 13 };
+const quest = { quest: true, golem: false, boss: false };
+// 終盤の装備と十分な道具を持った2人
+function strong(patch) {
+  const s = makeState({ exp: 1100, ...patch });
+  for (const id of ['w3', 'a3', 'b2', 'h1']) P.addGear(s, id);
+  for (const m of s.party) P.equipBest(s, m);
+  s.items.herb = 40;
+  P.fullHeal(s);
   return s;
 }
-const quest = { quest: true, golem: false, boss: false };
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 function route(s, [tx, ty]) {
@@ -103,43 +109,55 @@ async function command(page, cmd) {
 }
 // 会話か次の入力待ちになるまで、メッセージをタップで早送りする
 async function settle(page) {
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 400; i++) {
     if (await visible(page, '.shade.talk') || !await visible(page, '#screen-battle')
-      || await page.locator('#commands button').first().isEnabled()) return;
+      || await page.locator('#commands [data-cmd=attack]').isEnabled()) return;
     await page.locator('#battle-log').tap({ timeout: 1000 }).catch(() => {});
-    await page.waitForTimeout(20);
+    await page.waitForTimeout(15);
   }
   throw new Error('戦闘が進まない');
 }
-async function attackUntilEnd(page, heal = false) {
-  while (await visible(page, '#screen-battle') && !await visible(page, '.shade.talk')) {
+// 対象を選ぶ画面が出ていれば、先頭の選べる相手をタップする
+async function pickFirst(page, index = null) {
+  await page.waitForTimeout(30);
+  if (!await visible(page, '#btn-cancel')) return;
+  await (index === null ? page.locator('.unit.pick').first() : page.locator('.member').nth(index)).tap();
+}
+async function attackUntilEnd(page) {
+  for (;;) {
     await settle(page);
-    if (await visible(page, '.shade.talk') || !await visible(page, '#screen-battle')) break;
-    // 大技の予告には守り、体力が減ったら回復する
-    const hp = Number((await page.locator('#battle-status').textContent()).match(/HP(\d+)\//)[1]);
+    if (await visible(page, '.shade.talk') || !await visible(page, '#screen-battle')) return;
+    // 大技の予告には守り、体力が減った人を回復する
+    const hp = (await page.locator('#battle-status').textContent()).match(/HP\d+\/\d+/g).map((x) => x.slice(2).split('/').map(Number));
+    const weak = hp.findIndex(([now, max]) => now > 0 && now < max * 0.45);
+    const herb = weak >= 0 && await visible(page, '#commands');
     if (/大きな攻撃/.test(await page.locator('#battle-log').textContent())) {
       await command(page, 'skill'); await tapText(page, 'みがまえる');
-    } else if (heal && hp < 50) {
-      await command(page, 'item'); await tapText(page, 'ほたる草');
-    } else await command(page, 'attack');
-    await page.waitForTimeout(40);
+    } else if (herb) {
+      await command(page, 'item');
+      const item = page.locator('.options button', { hasText: 'ほたる草' });
+      if (await item.count()) { await item.tap(); await pickFirst(page, weak); } else { await tapText(page, 'もどる'); await command(page, 'attack'); await pickFirst(page); }
+    } else { await command(page, 'attack'); await pickFirst(page); }
+    await page.waitForTimeout(30);
   }
 }
-async function meet(page, dir = 'right') {
-  await rand(page, 0);
+// r は乱数。0なら編成表の先頭の敵が出る
+async function meet(page, r = 0, dir = 'right') {
+  await rand(page, r);
   const back = { right: 'left', left: 'right' };
-  for (let i = 0; i < 10 && !await visible(page, '#screen-battle'); i++) {
+  for (let i = 0; i < 24 && !await visible(page, '#screen-battle'); i++) {
     await page.locator(`#pad [data-dir=${dir}]`).tap({ timeout: 1000 }).catch(() => {});
-    await page.waitForTimeout(210);
+    await page.waitForTimeout(190);
     dir = back[dir];
   }
   assert.ok(await visible(page, '#screen-battle'), 'エンカウントする');
-  await settle(page);
   await rand(page, 0.5);
+  await settle(page);
 }
 
 const only = process.argv[2];
 let passed = 0;
+const failed = [];
 const checks = [];
 // 各確認は別々のブラウザ環境で動くので、いくつかを同時に進める
 const check = (name, fn) => { if (!only || name.includes(only)) checks.push([name, fn]); };
@@ -147,8 +165,11 @@ async function worker() {
   while (checks.length) {
     const [name, fn] = checks.shift();
     const t = Date.now();
-    await fn(); passed++;
-    console.log(`ok - ${name}（${((Date.now() - t) / 1000).toFixed(1)}秒）`);
+    const sec = () => ((Date.now() - t) / 1000).toFixed(1);
+    try {
+      await fn(); passed++;
+      console.log(`ok - ${name}（${sec()}秒）`);
+    } catch (e) { failed.push(name); console.error(`not ok - ${name}（${sec()}秒）\n${e.stack}`); }
   }
 }
 
@@ -166,7 +187,7 @@ try {
       await page.locator('#btn-start').tap();
       await talk(page);
       const s = await savedState(page);
-      assert.equal(s.job, job);
+      assert.equal(P.heroOf(s).job, job);
       assert.equal(s.name, { sword: 'トモリ', mage: 'あいうえおか', priest: '<b>x' }[job]);
       assert.equal(await page.locator('#field-status b').count(), 0);
       if (job === 'sword') {
@@ -186,6 +207,8 @@ try {
         const after = await savedState(page);
         assert.ok(after.flags.quest);
         assert.equal(after.gold, now.gold + 50);
+        assert.deepEqual(after.party.map((m) => m.id), ['hero', 'bram']);
+        assert.equal(await page.locator('#field-status .row').count(), 2);
         await walk(page, route(after, find('town', 'E')));
         assert.equal(await page.locator('#place-name').textContent(), 'そよぎ草原');
         assert.equal((await savedState(page)).map, 'plain');
@@ -195,96 +218,257 @@ try {
     }
   });
 
-  check('戦闘: たたかう・特技・アイテム・勝利・レベルアップ', async () => {
+  check('戦闘: 特技・道具・味方の対象・勝利・レベルアップ', async () => {
     const page = await open();
-    const s = hero({ flags: { ...quest }, map: 'plain', x: 5, y: 13 }, 13);
-    s.hp = 20;
+    const s = makeState({ ...at, exp: 13 });
+    P.heroOf(s).hp = 20;
     await inject(page, s);
     await meet(page);
     await shot(page, 'battle');
-    await command(page, 'skill');
-    await shot(page, 'skill');
-    await tapText(page, 'みがまえる');
-    await settle(page);
+    assert.equal(await page.locator('.foe').count(), 1);
+    assert.ok((await page.locator('.foe').boundingBox()).x < (await page.locator('.member').first().boundingBox()).x, '敵が左、味方が右');
     await command(page, 'item');
     await tapText(page, 'ほたる草');
+    await page.locator('#btn-cancel').waitFor();
+    assert.ok(await page.locator('.member').nth(1).isDisabled(), '減っていない人は選べない');
+    await page.locator('.member').first().tap();
+    await settle(page);
+    await command(page, 'skill'); await tapText(page, 'かばう');
+    assert.ok(await page.locator('.member').nth(1).isDisabled(), '自分はかばえない');
+    await page.locator('.member').first().tap();
     await settle(page);
     await command(page, 'skill');
+    await shot(page, 'skill');
     await tapText(page, '強打');
-    await settle(page);
     await attackUntilEnd(page);
     let text = '';
     while (await visible(page, '.shade.talk')) {
       text += await page.locator('.message').textContent();
       await page.waitForTimeout(140); await page.locator('.shade.talk').tap(); await page.waitForTimeout(30);
     }
-    assert.match(text, /経験値 5/);
-    assert.match(text, /レベル 2/);
+    assert.match(text, /経験値 4/);
+    assert.match(text, /テストは レベル 2/);
+    assert.match(text, /ブラムは レベル 2/);
     await page.locator('#screen-field').waitFor();
     const now = await saveGame(page);
-    assert.equal(now.lv, 2);
+    assert.deepEqual(now.party.map((m) => m.lv), [2, 2]);
     assert.equal(now.items.herb, s.items.herb - 1);
     assert.equal(now.gold, s.gold + ENEMIES.puru.gold);
     assert.equal(now.battles, 1);
-    assert.ok(now.mp < R.stats(now).maxMp);
+    assert.equal(P.heroOf(now).jobs.sword.jp, ENEMIES.puru.jp);
     await page.context().close();
   });
 
-  check('戦闘: にげる・敗北して町へ', async () => {
+  check('戦闘: 敵を選ぶ・やめる・弱点の表示・見きわめる・図鑑', async () => {
     const page = await open();
-    await inject(page, hero({ flags: { ...quest }, map: 'plain', x: 5, y: 13, hp: 1, gold: 101 }));
+    const s = makeState({ ...at, job: 'mage' });
+    s.items.firepot = 1;
+    await inject(page, s);
+    await meet(page, 0.22); // ぷるもち2体
+    assert.deepEqual(await page.locator('.foe .label').allTextContents(), ['ぷるもちＡ', 'ぷるもちＢ']);
+    await command(page, 'attack');
+    assert.deepEqual(await page.locator('.foe .hint').allTextContents(), ['？', '？']);
+    await shot(page, 'target');
+    await page.locator('#btn-cancel').tap();
+    assert.ok(await page.locator('#commands [data-cmd=attack]').isEnabled(), 'やめるとコマンドへ戻る');
+    await command(page, 'skill'); await tapText(page, '見きわめる');
+    await page.locator('.foe').nth(1).tap();
+    await page.waitForFunction(() => /弱点：雷/.test(document.querySelector('#battle-log').textContent));
+    await settle(page);
+    await command(page, 'attack');
+    assert.deepEqual(await page.locator('.foe .hint').allTextContents(), ['ふつう', 'ふつう']);
+    await page.locator('.foe').nth(1).tap();
+    await settle(page);
+    const width = (i) => page.locator('.foe .bar i').nth(i).evaluate((n) => parseFloat(n.style.width));
+    assert.equal(await width(0), 100);
+    assert.ok(await width(1) < 100, '選んだ敵だけが減る');
+    // おまかせと速さ
+    await command(page, 'speed');
+    assert.match(await page.locator('[data-cmd=speed]').textContent(), /高速/);
+    await command(page, 'auto');
+    await page.locator('.shade.talk').waitFor({ timeout: 20000 });
+    await talk(page);
+    await page.locator('#screen-field').waitFor();
+    await menu(page, '敵の図鑑');
+    await tapText(page, 'ぷるもち');
+    assert.match(await page.locator('.dex').textContent(), /雷弱点！/);
+    assert.match(await page.locator('.shade:last-child .body').textContent(), /しずめた数 2/);
+    await shot(page, 'dex');
+    await page.context().close();
+  });
+
+  check('戦闘: 物理が効きにくい敵と火打ち玉、戦闘不能と命の灯', async () => {
+    const page = await open();
+    const s = makeState({ map: 'forest', x: 3, y: 11, exp: 200 });
+    s.items.firepot = 1; s.items.ember = 1;
+    await inject(page, s);
+    await page.evaluate(async (state) => {
+      const { runBattle } = await import('./js/battle.js');
+      state.party[1].hp = 0;
+      window.__s = state;
+      window.__done = runBattle(state, ['jelly', 'jelly']);
+    }, s);
+    await rand(page, 0.5);
+    await settle(page);
+    assert.match(await page.locator('#battle-status').textContent(), /戦闘不能/);
+    await command(page, 'attack'); await pickFirst(page);
+    await page.locator('.pop small', { hasText: 'ほとんど効かない' }).waitFor();
+    await settle(page);
+    await command(page, 'item'); await tapText(page, '火打ち玉'); await pickFirst(page);
+    await page.locator('.pop small', { hasText: '弱点！' }).waitFor();
+    await shot(page, 'weak');
+    await settle(page);
+    await command(page, 'item'); await tapText(page, '命の灯');
+    assert.ok(await page.locator('.member').first().isDisabled());
+    await page.locator('.member').nth(1).tap();
+    await settle(page);
+    assert.ok(await page.evaluate(() => window.__s.party[1].hp > 0));
+    await page.context().close();
+  });
+
+  check('戦闘: にげる・全滅して町へ', async () => {
+    const page = await open();
+    const s = makeState({ map: 'tower', x: 6, y: 9, gold: 101, flags: { ...quest, golem: true } });
+    for (const m of s.party) m.hp = 1;
+    await inject(page, s);
     await meet(page);
     await command(page, 'run');
+    await settle(page);
     await page.locator('#screen-field').waitFor();
     await meet(page);
-    await attackUntilEnd(page);
+    for (;;) {
+      await settle(page);
+      if (await visible(page, '.shade.talk')) break;
+      await command(page, 'attack'); await page.waitForTimeout(30);
+    }
     await talk(page);
     await page.locator('#screen-field').waitFor();
     const now = await savedState(page);
     assert.equal(now.map, 'town');
     assert.equal(now.gold, 50);
-    assert.equal(now.hp, R.stats(now).maxHp);
+    for (const m of now.party) assert.equal(m.hp, P.stats(m).maxHp);
+    await page.context().close();
+  });
+
+  check('職業変更 → 装備が外れる → おすすめ装備 → 特技の付け替え → 保存', async () => {
+    const page = await open();
+    const s = makeState({ exp: 300, ...at });
+    const m = P.heroOf(s);
+    for (const id of ['s1', 'h1', 'm1', 'r1']) P.addGear(s, id);
+    P.equip(s, m, 's1'); P.equip(s, m, 'h1');
+    m.hp = Math.floor(P.stats(m).maxHp / 2);
+    await inject(page, s);
+    await menu(page, '職業');
+    assert.ok(await page.locator('.options button', { hasText: 'いまの職業' }).isDisabled());
+    await shot(page, 'jobs');
+    await tapText(page, '術士');
+    const body = await page.locator('.shade:last-child .body').textContent();
+    assert.match(body, /外れる装備 .*見習いの剣/);
+    assert.match(body, /魔力 \d+→\d+（\+/);
+    await shot(page, 'job-confirm');
+    await tapText(page, /^職業を変える$/);
+    await tapText(page, /^整える$/);
+    await tapText(page, '付け替え特技');
+    await tapText(page, '強打');
+    await tapText(page, 'もどる');
+    await tapText(page, '特技');
+    await tapText(page, 'テスト');
+    assert.match(await page.locator('.shade:last-child .options').textContent(), /火花.*強打/s);
+    await tapText(page, 'もどる'); await tapText(page, 'もどる');
+    // 装備できない物は理由つきで選べない
+    await tapText(page, /^装備$/); await tapText(page, 'テスト'); await tapText(page, '武器');
+    const sword = page.locator('.options button', { hasText: '見習いの剣' });
+    assert.ok(await sword.isDisabled());
+    assert.match(await sword.textContent(), /術士は 装備できない/);
+    await shot(page, 'equip');
+    await tapText(page, 'もどる'); await tapText(page, 'もどる');
+    await tapText(page, 'ブラム'); await tapText(page, '防具');
+    assert.ok(await page.locator('.options button', { hasText: '鎖かたびら' }).isEnabled(), '外れた防具をブラムが着られる');
+    for (let i = 0; i < 3; i++) await tapText(page, 'もどる');
+    await tapText(page, /^セーブ$/); await tapText(page, 'とじる');
+    await page.reload();
+    await page.locator('#btn-continue').tap();
+    const now = P.heroOf(await saveGame(page));
+    assert.equal(now.job, 'mage'); assert.equal(now.lv, m.lv); assert.equal(now.exp, 300);
+    assert.deepEqual(now.equip, { weapon: 'm1', armor: 'r1', acc: null });
+    assert.equal(now.jobs.mage.sub, 'smash');
+    assert.ok(Math.abs(now.hp / P.stats(now).maxHp - 0.5) < 0.05);
     await page.context().close();
   });
 
   check('宿屋・装備屋・道具屋', async () => {
     const page = await open();
-    const s = hero({ gold: 200, hp: 3, poison: true });
+    const s = makeState({ gold: 1000 });
+    s.party[1].hp = 0; Object.assign(P.heroOf(s), { hp: 3, poison: true });
     await inject(page, s);
     await walk(page, route(s, find('town', 'I')));
     await tapText(page, '泊まる');
     await talk(page);
     let now = await saveGame(page);
-    assert.equal(now.hp, R.stats(now).maxHp);
-    assert.equal(now.poison, false);
-    assert.equal(now.gold, 200 - R.innPrice(s));
+    for (const m of now.party) { assert.equal(m.hp, P.stats(m).maxHp); assert.equal(m.poison, false); }
+    assert.equal(now.gold, 1000 - P.innPrice(s));
     await walk(page, route(now, find('town', 'W')));
+    await tapText(page, '武器');
     await shot(page, 'shop');
-    assert.ok(await page.locator('.options button', { hasText: '灯火の長柄' }).isDisabled());
-    for (const item of ['青銅の長柄', '革の胴着']) {
-      await tapText(page, item); await tapText(page, /^買う$/); await tapText(page, /^装備する$/);
-    }
-    await tapText(page, 'もどる');
+    const text = (name) => page.locator('.options button', { hasText: name }).textContent();
+    assert.match(await text('見習いの剣'), /装備：剣士.*テスト：攻撃 \d+→\d+.*ブラム：装備できない/s);
+    assert.match(await text('樫の杖'), /術士になれば 装備できる/);
+    await tapText(page, '見習いの剣'); await tapText(page, /^買う$/);
+    assert.ok(await page.locator('.shade:last-child .options button', { hasText: 'ブラム' }).isDisabled());
+    await tapText(page, 'テスト');
+    await tapText(page, '樫の杖'); await tapText(page, /^買う$/);
+    await tapText(page, 'もどる'); await tapText(page, 'もどる');
     now = await saveGame(page);
-    assert.equal(now.weapon, 'w1');
-    assert.equal(now.armor, 'a1');
-    assert.equal(R.stats(now).atk, R.stats(s).atk + 4);
-    assert.equal(R.stats(now).def, R.stats(s).def + 4);
+    assert.equal(P.heroOf(now).equip.weapon, 's1');
+    assert.deepEqual(now.gear, { w0: 1, m1: 1 });
     await walk(page, route(now, find('town', 'S')));
     await tapText(page, 'ほたる草');
     await tapText(page, 'もどる');
     assert.equal((await saveGame(page)).items.herb, now.items.herb + 1);
-    await menu(page, '装備');
-    await tapText(page, '小枝の棒');
-    await tapText(page, 'もどる');
-    await tapText(page, '強さ');
-    assert.match(await page.locator('.shade:last-child .body').textContent(), /小枝の棒/);
+    // 所持金が足りない物と、誰も使えない物は買えない
+    await inject(page, makeState({ gold: 10, quest: false }));
+    await walk(page, route(makeState({ quest: false }), find('town', 'W')));
+    await tapText(page, '武器');
+    assert.match(await text('見習いの剣'), /ルクスが 足りない/);
+    assert.match(await text('樫柄の槍'), /いまの仲間では 装備できない/);
+    assert.ok(await page.locator('.options button', { hasText: '樫柄の槍' }).isDisabled());
+    await page.context().close();
+  });
+
+  check('前の版のセーブ: つづきから・文字列の読み込み・控えからの再開', async () => {
+    const page = await open();
+    const { save: old, code } = oldSaves.find((o) => o.job === 'mage' && o.stage === 'golem');
+    const raw = JSON.stringify(old);
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [OLD_SAVE_KEY, raw]);
+    await page.reload();
+    assert.match(await page.locator('#title-note').textContent(), /引き継いで/);
+    await page.locator('#btn-continue').tap();
+    await talk(page);
+    const now = await saveGame(page);
+    assert.equal(P.heroOf(now).lv, old.lv); assert.equal(now.map, 'tower'); assert.equal(now.party.length, 2);
+    const oldRaw = () => page.evaluate((k) => localStorage.getItem(k), OLD_SAVE_KEY);
+    assert.equal(await oldRaw(), raw, '前の版の控えは変えない');
+    // 新しいセーブが壊れたら、控えから再開できる
+    await page.evaluate((k) => localStorage.setItem(k, '{壊'), SAVE_KEY);
+    await page.reload();
+    await page.locator('#btn-continue', { hasText: '控え' }).tap();
+    await talk(page);
+    assert.equal((await savedState(page)).map, 'tower');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.locator('#btn-title-import').tap();
+    await page.locator('textarea').fill(code);
+    await tapText(page, '内容を確認する');
+    assert.match(await page.locator('.shade:last-child .body').textContent(), /仲間 1人/);
+    await tapText(page, /^読み込む$/);
+    await talk(page);
+    assert.equal(P.heroOf(await saveGame(page)).exp, old.exp);
     await page.context().close();
   });
 
   check('セーブ → 再読み込み → つづきから。はじめからは上書き確認', async () => {
     const page = await open();
-    const s = hero({ gold: 123, flags: { ...quest }, map: 'plain', x: 5, y: 13 }, 100);
+    const s = makeState({ gold: 123, ...at, exp: 100 });
     await inject(page, s);
     await walk(page, ['right', 'right']);
     const now = await saveGame(page);
@@ -312,7 +496,7 @@ try {
     const page = await open(undefined, () => {
       Object.defineProperty(navigator, 'clipboard', { value: window.__clip ?? { writeText: () => Promise.reject(new Error('no')) } });
     });
-    const s = hero({ gold: 321, flags: { ...quest }, map: 'plain', x: 5, y: 13 }, 100);
+    const s = makeState({ gold: 321, ...at, exp: 100 });
     await inject(page, s);
     await menu(page, 'セーブの書き出し');
     await tapText(page, 'コピー');
@@ -336,11 +520,11 @@ try {
     assert.deepEqual(await savedState(page), state);
 
     // 別のセーブがある状態で、壊れた文字列・キャンセル・保存失敗を試す
-    const other = hero({ gold: 9 });
+    const other = makeState({ gold: 9, quest: false });
     await inject(page, other);
     const raw = await saved(page);
     await menu(page, 'セーブの読み込み');
-    for (const bad of ['', 'abc', code.slice(0, -3), code.replace(/.$/, (c) => (c === '0' ? '1' : '0')), code.replace('TRPG1', 'TRPG9')]) {
+    for (const bad of ['', 'abc', code.slice(0, -3), code.replace(/.$/, (c) => (c === '0' ? '1' : '0')), code.replace('TRPG2', 'TRPG9')]) {
       await page.locator('textarea').fill(bad);
       await tapText(page, '内容を確認する');
       assert.match(await page.locator('.shade:last-child .note').textContent(), /そのまま/);
@@ -364,7 +548,7 @@ try {
     const page = await open(undefined, () => {
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } } });
     });
-    await inject(page, hero());
+    await inject(page, makeState());
     await menu(page, 'セーブの書き出し');
     await tapText(page, 'コピー');
     await page.waitForFunction(() => window.__copied);
@@ -374,8 +558,7 @@ try {
 
   check('カギなしでは灯台に入れない → 森 → 宝箱 → 番人 → カギ', async () => {
     const page = await open();
-    let s = hero({ flags: { ...quest }, map: 'plain', x: 16, y: 2, gear: ['w0', 'a0', 'w3', 'a3'], weapon: 'w3', armor: 'a3', items: { herb: 20, drop: 0, antidote: 0 } }, 1100);
-    R.fullHeal(s);
+    let s = strong({ map: 'plain', x: 16, y: 2 });
     await inject(page, s);
     await walk(page, ['up']);
     assert.match(await page.locator('.message').textContent(), /灯のカギ/);
@@ -411,8 +594,7 @@ try {
   check('カギを持って森を出る → 灯台 → 泉 → ボス → エンディング', async () => {
     const page = await open();
     // 番人を倒した直後と同じ位置・状態から始める
-    let s = hero({ flags: { ...quest, golem: true }, map: 'forest', x: 14, y: 1, gear: ['w0', 'a0', 'w3', 'a3'], weapon: 'w3', armor: 'a3', items: { herb: 20, drop: 0, antidote: 0 } }, 1100);
-    R.fullHeal(s);
+    let s = strong({ map: 'forest', x: 14, y: 1, flags: { ...quest, golem: true } });
     await inject(page, s);
     await walk(page, route(s, find('forest', 'X')));
     s = await savedState(page);
@@ -423,7 +605,7 @@ try {
     await walk(page, route(s, find('tower', 'Q')));
     await talk(page);
     s = await savedState(page);
-    assert.equal(s.hp, R.stats(s).maxHp);
+    for (const m of s.party) assert.equal(m.hp, P.stats(m).maxHp);
     await shot(page, 'tower');
     await walk(page, route(s, find('tower', 'N')));
     await talk(page);
@@ -431,7 +613,7 @@ try {
     await rand(page, 0.5);
     await settle(page);
     await shot(page, 'boss');
-    await attackUntilEnd(page, true);
+    await attackUntilEnd(page);
     await talk(page);
     await page.locator('#screen-ending').waitFor();
     await shot(page, 'ending');
@@ -439,13 +621,13 @@ try {
     assert.ok(s.flags.boss);
     await page.locator('#btn-ending').tap();
     await page.locator('#btn-continue').tap();
-    assert.equal(await page.locator('#objective').textContent(), '町に 平和がもどった');
+    assert.equal(await page.locator('#objective').textContent(), '第1章 完　つづきは次の更新で');
     await page.context().close();
   });
 
   check('十字ボタンの長押しで歩き続け、離すと止まる', async () => {
     const page = await open();
-    await inject(page, hero({ flags: { ...quest }, map: 'plain', x: 2, y: 13 }));
+    await inject(page, makeState({ map: 'plain', x: 2, y: 13 }));
     const box = await page.locator('#pad [data-dir=right]').boundingBox();
     const cdp = await page.context().newCDPSession(page);
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -483,8 +665,7 @@ try {
       await page.locator('#btn-new').tap();
       await page.locator('#btn-start').scrollIntoViewIfNeeded();
       await shot(page, `${size}-create`);
-      const s = hero({ flags: { ...quest }, map: 'plain', x: 5, y: 13 }, 1100);
-      R.fullHeal(s);
+      const s = makeState({ ...at, exp: 1100 });
       await inject(page, s);
       await layout('field');
       await menu(page);
@@ -494,6 +675,21 @@ try {
       await tapText(page, 'とじる');
       await meet(page);
       await layout('battle');
+      // 将来の最大（4人対4体）でも収まり、敵も味方も押せる
+      await page.evaluate(async (state) => {
+        const { runBattle } = await import('./js/battle.js');
+        state.party.push(structuredClone(state.party[1]), structuredClone(state.party[1]));
+        runBattle(state, ['armor', 'slate', 'wisp', 'mush']);
+      }, s);
+      await settle(page);
+      assert.equal(await page.locator('.member').count(), 4);
+      await layout('battle4');
+      await command(page, 'attack');
+      await layout('target4');
+      await page.locator('#btn-cancel').tap();
+      await page.evaluate(async (state) => { (await import('./js/battle.js')).runBattle(state, ['nox']); }, s);
+      await settle(page);
+      await layout('boss');
       await page.context().close();
     }
   });
@@ -516,7 +712,10 @@ try {
     await page.context().close();
   });
 
-  await Promise.all([worker(), worker(), worker()]);
+  // 待ち時間が大半なので6つ同時に動かす。いちばん長い通し確認を先に始める
+  checks.sort(([a], [b]) => b.includes('カギ') - a.includes('カギ'));
+  await Promise.all(Array.from({ length: 6 }, worker));
+  assert.deepEqual(failed, [], '失敗した確認がある');
   assert.ok(passed > 0, '該当する確認がない');
   assert.deepEqual(errors, [], 'ブラウザのエラーがない');
   console.log(`${passed}件すべて成功。ブラウザのエラー0件`);

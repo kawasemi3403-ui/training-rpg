@@ -1,9 +1,10 @@
 // 起動と、タイトル・キャラクター作成・エンディングの画面。
-import { DEFAULT_NAME, JOBS, NAME_MAX } from './data.js';
-import * as R from './rules.js';
-import { isValidName, load } from './save.js';
+import { DEFAULT_NAME, JOBS, NAME_MAX, START_JOBS } from './data/jobs.js';
+import * as P from './party.js';
+import { load } from './save.js';
+import { isValidName } from './check.js';
 import { currentState, enterField } from './field.js';
-import { importMenu, saveNow } from './menus.js';
+import { importMenu, oldNews, saveNow } from './menus.js';
 import { $, confirm, el, isOverlayOpen, say, showScreen } from './ui.js';
 import { heroSprite, paint } from './sprites.js';
 
@@ -11,10 +12,11 @@ const hooks = { title: showTitle, ending: showEnding };
 let job = 'sword';
 
 function showTitle() {
-  const { status } = load();
-  $('btn-continue').disabled = status !== 'ok';
-  $('title-note').textContent = {
-    ok: '', none: '',
+  const { status, migrated, old } = load();
+  $('btn-continue').disabled = status !== 'ok' && !old;
+  $('btn-continue').textContent = old ? '前の版の控えから再開' : 'つづきから';
+  $('title-note').textContent = old ? 'セーブデータを読み取れませんでした。前の版の控えから再開するか、保管した文字列を読み込めます。' : {
+    ok: migrated ? '前の版のセーブを引き継いで始められます。' : '', none: '',
     corrupt: 'セーブデータを読み取れませんでした。保管した文字列があれば読み込めます。',
     unavailable: 'この環境ではセーブできません。プライベートブラウズを解除してください。',
   }[status];
@@ -39,7 +41,7 @@ async function start() {
   $('name-input').blur();
   const name = [...$('name-input').value.trim()].slice(0, NAME_MAX).join('').trim() || DEFAULT_NAME;
   if (!isValidName(name)) { await say('この名前は 使えません。\n別の名前を 入力してください。'); return; }
-  const state = R.newState(name, job);
+  const state = P.newState(name, job);
   await say([
     '辺境の町 ホタリ。',
     '大灯台の火に 守られてきたこの町は、\nある夜、深い霧に つつまれた。',
@@ -49,14 +51,22 @@ async function start() {
   saveNow(state, true);
 }
 
+// 前の版から引き継いだときは、変わったことを知らせてから始める
+async function resumeOld(state) {
+  enterField(state, hooks);
+  saveNow(state, true);
+  await say(oldNews(state));
+}
+
 function showEnding(s) {
   const min = Math.floor(s.time / 60);
-  const rows = [['旅人', `${s.name}（${JOBS[s.job].name}）`], ['レベル', s.lv], ['勝った戦い', `${s.battles}回`], ['旅の時間', `${min}分${s.time % 60}秒`]];
+  const rows = [['旅人', `${s.name}（${P.roleName(P.heroOf(s))}）`], ['レベル', P.heroOf(s).lv], ['勝った戦い', `${s.battles}回`], ['旅の時間', `${min}分${s.time % 60}秒`]];
   $('ending-stats').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
   showScreen('ending');
 }
 
-for (const [id, j] of Object.entries(JOBS)) {
+for (const id of START_JOBS) {
+  const j = JOBS[id];
   const c = el('canvas', { className: 'pixel', width: 16, height: 16 });
   c.getContext('2d').drawImage(heroSprite(id), 0, 0);
   const b = el('button', { type: 'button' }, c, el('span', {}, j.name, el('small', { textContent: j.desc })));
@@ -69,7 +79,9 @@ for (const id of ['title-art', 'ending-art']) paint($(id).getContext('2d'), 'lan
 $('btn-new').addEventListener('click', newGame);
 $('btn-continue').addEventListener('click', () => {
   const r = load();
-  if (r.status === 'ok') enterField(r.state, hooks); else showTitle();
+  if (r.old || r.migrated) resumeOld(r.old ?? r.state);
+  else if (r.status === 'ok') enterField(r.state, hooks);
+  else showTitle();
 });
 $('btn-title-import').addEventListener('click', async () => {
   const state = await importMenu();

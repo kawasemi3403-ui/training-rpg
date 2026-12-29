@@ -1,6 +1,6 @@
 // 文字1つを1ドットとして定義したドット絵。左半分だけを書き、左右対称に展開する。
 // このファイルは読み込み時に画面へ触れない（アイコン生成とテストからも使うため）。
-import { JOBS } from './data.js';
+import { COMPANIONS, JOBS } from './data/jobs.js';
 
 const HERO = `
 ........
@@ -107,6 +107,74 @@ kssksSss
 .kS.kssk
 ..k.ksk.
 ....kkk.`,
+  crow: `
+........
+........
+........
+......kk
+k....kcc
+ck..kccc
+kck.kcoc
+kcckkccc
+kccckccy
+.kcccccy
+.kCccccc
+..kCcccc
+...kCCcc
+....kkCC
+......kk
+.....ky.`,
+  jelly: `
+........
+.....kkk
+...kkjjj
+..kjjjjj
+.kjjwjjj
+.kjwjjjj
+kjjjjkjj
+kjjjjkjj
+kjjjjjjj
+kJJjjjjj
+.kkJJJJJ
+..kjkkJk
+..kj.kjk
+.kj..kj.
+.k..kj..
+....k...`,
+  slate: `
+....kkkk
+...ksssS
+..ksssss
+..kswwww
+..kswLLL
+..kswLkL
+..kswLLL
+..kswLLL
+..kswLLk
+..kswLLL
+..kswwww
+..ksSsss
+.kkssSss
+.ksssssS
+kSSSSSSS
+kkkkkkkk`,
+  wisp: `
+........
+.......o
+......oo
+...o..oy
+...oo.oy
+..oroooy
+..orooyy
+.orrooyy
+.oroyyww
+.oroykww
+.orroyww
+.oorooyy
+..orrooy
+...orroo
+....ooor
+.......o`,
   golem: `
 ....gggg
 ...gggGG
@@ -175,6 +243,9 @@ const PALETTES = {
   toge: { b: '#96683d', B: '#684428', t: '#f0d0a0' },
   moth: { v: '#7f9ad6', V: '#5268a6', d: '#5a4a63' },
   mush: { m: '#c25a86', c: '#f0dfc0', C: '#c9ae88' },
+  crow: { c: '#5a5478', C: '#37324e' },
+  jelly: { j: '#9fd0dc', J: '#6a9fb8' },
+  slate: { L: '#4f7594' },
   armor: { s: '#66698f', S: '#454868', o: '#ff7b5a' },
 };
 const NPC_COLORS = {
@@ -219,7 +290,23 @@ export function sprite(name) {
   });
 }
 
-function person(key, colors, dir) {
+// 職業と仲間の見分けがつくように、かぶり物と持ち物を描き足す。
+// head: 頭 / hold: 右手側の持ち物（左向きのときは左右を入れ替える）。[色, x, y, 幅, 高さ]
+const LOOKS = {
+  sword: { head: [['#e0c04a', 4, 4, 8, 1]], hold: [['#dfe6f0', 14, 3, 1, 8], ['#8a6642', 13, 11, 3, 1], ['#8a6642', 14, 12, 1, 2]] },
+  mage: { head: [['#2f2560', 3, 4, 10, 1], ['#493a94', 5, 2, 6, 2], ['#493a94', 7, 0, 2, 2], ['#e0a94a', 5, 3, 6, 1]], hold: [['#8a6642', 14, 5, 1, 10], ['#7fd6ff', 13, 2, 3, 3]] },
+  priest: { head: [['#e8e6dc', 4, 1, 8, 3], ['#e8e6dc', 3, 3, 2, 6], ['#e8e6dc', 11, 3, 2, 6], ['#5aa58f', 7, 1, 2, 2]], hold: [['#8a6642', 14, 7, 1, 8], ['#c9a24a', 13, 4, 3, 4]] },
+  bram: { head: [['#8793a3', 4, 1, 8, 4], ['#5a6675', 7, 0, 2, 5]], hold: [['#8a6642', 14, 3, 1, 12], ['#dfe6f0', 14, 0, 1, 3]], shield: [['#2b3644', 0, 8, 4, 6], ['#8793a3', 1, 9, 2, 4]] },
+};
+function decorate(ctx, look, dir) {
+  if (!look) return;
+  const { head, hold, shield = [] } = LOOKS[look];
+  const flip = dir === 'left' || dir === 'up';
+  for (const [color, x, y, w, h] of head) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+  for (const [color, x, y, w, h] of [...shield, ...hold]) { ctx.fillStyle = color; ctx.fillRect(flip ? 16 - x - w : x, y, w, h); }
+}
+
+function person(key, colors, dir, look = null) {
   return cached(`p:${key}:${dir}`, () => {
     const cells = grid('hero');
     if (dir !== 'down') {
@@ -233,10 +320,16 @@ function person(key, colors, dir) {
     }
     const c = canvas(16, 16);
     paint(c.getContext('2d'), 'hero', 0, 0, 1, colors, cells);
+    decorate(c.getContext('2d'), look, dir);
     return c;
   });
 }
-export const heroSprite = (job, dir = 'down') => person(job, JOBS[job].colors, dir);
+export const heroSprite = (job, dir = 'down') => person(job, JOBS[job].colors, dir, JOBS[job].look);
+// 味方1人の姿。戦闘では左向き（敵のほう）を使う
+export const memberSprite = (m, dir = 'down') => {
+  const p = m.id === 'hero' ? JOBS[m.job] : COMPANIONS[m.id];
+  return person(m.id === 'hero' ? m.job : m.id, p.colors, dir, p.look);
+};
 
 // ---- マップのタイル（16×16） ----
 const GRASS = '#6fae5a';

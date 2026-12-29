@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>灯守りの旅路</title>
-  <meta name="description" content="霧に包まれた町の火を取り戻す、短編コマンドRPG">
+  <meta name="description" content="霧に包まれた町の火を取り戻す、コマンドRPG">
   <meta name="theme-color" content="#141a33">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -34,15 +34,17 @@
       <h2>旅人の名前</h2>
       <input id="name-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="旅人の名前">
       <p class="note">6文字まで。空欄なら「トモリ」になります。</p>
-      <h2>職業</h2>
+      <h2>はじめの職業</h2>
+      <p class="note">旅の途中で、メニューからいつでも変えられます。</p>
       <div id="job-list" class="stack" role="group" aria-label="職業"></div>
       <button type="button" id="btn-start" class="primary">この姿で旅に出る</button>
       <button type="button" id="btn-create-back" class="quiet">もどる</button>
     </section>
 
     <section id="screen-field" class="screen" hidden>
-      <div id="field-status" class="status"></div>
-      <div class="place"><strong id="place-name"></strong><span id="objective"></span></div>
+      <div id="field-status" class="party"></div>
+      <div class="place"><strong id="place-name"></strong><span id="gold"></span></div>
+      <p id="objective"></p>
       <div id="map-box"><canvas id="map" class="pixel" role="img" aria-label="マップ"></canvas></div>
       <div class="controls">
         <div id="pad">
@@ -60,18 +62,20 @@
 
     <section id="screen-battle" class="screen" hidden>
       <div id="stage">
-        <p id="enemy-name"></p>
-        <div class="bar"><i id="enemy-bar"></i></div>
-        <canvas id="enemy" class="pixel" aria-hidden="true"></canvas>
+        <div id="foes" aria-label="敵"></div>
+        <div id="allies" aria-label="味方"></div>
       </div>
       <div id="battle-log" role="log"></div>
-      <div id="battle-status" class="status"></div>
+      <div id="battle-status" class="party"></div>
       <div id="commands">
         <button type="button" data-cmd="attack">たたかう</button>
         <button type="button" data-cmd="skill">特技</button>
         <button type="button" data-cmd="item">アイテム</button>
         <button type="button" data-cmd="run">にげる</button>
+        <button type="button" data-cmd="auto" aria-pressed="false">おまかせ</button>
+        <button type="button" data-cmd="speed" aria-pressed="false">はやさ 標準</button>
       </div>
+      <button type="button" id="btn-cancel" class="quiet" hidden>やめる</button>
     </section>
 
     <section id="screen-ending" class="screen" hidden>
@@ -79,6 +83,7 @@
       <h2>灯は もどった</h2>
       <p>大灯台に ふたたび火がともり、<br>ホタリの町から 霧が晴れていく。</p>
       <p>旅人の名は、灯守りとして<br>ながく 語りつがれた。</p>
+      <p class="note">第1章 完。つづきは次の更新で。<br>「つづきから」で、いまの力のまま旅を続けられます。</p>
       <dl id="ending-stats"></dl>
       <button type="button" id="btn-ending" class="primary">タイトルへ</button>
     </section>

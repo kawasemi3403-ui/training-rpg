@@ -1,7 +1,7 @@
 {
   "name": "灯守りの旅路",
   "short_name": "灯守りの旅路",
-  "description": "霧に包まれた町の火を取り戻す、短編コマンドRPG",
+  "description": "霧に包まれた町の火を取り戻す、コマンドRPG",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",
