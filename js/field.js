@@ -6,7 +6,9 @@ import * as P from './party.js';
 import { runBattle } from './battle.js';
 import { gearShop, inn, itemShop, mainMenu, saveNow } from './menus.js';
 import { $, confirm, drawParty, say, showScreen } from './ui.js';
-import { memberSprite, tile } from './sprites.js';
+import { groundTile, objectTile, walkSprite } from './sprites.js';
+import { drawFog, drawGlows, drawNight } from './light.js';
+import { playMusic, playSe } from './audio.js';
 
 const SCALE = 3;
 const T = 16 * SCALE;
@@ -24,6 +26,11 @@ let queued = null;     // 短いタップでも必ず1歩進めるための予�
 let move = null;
 let steps = 0;         // 前回の戦闘からの歩数
 let rows = 11;
+
+// マップごとの曲と、上端の余白（マス）。番人やボスは背が高いので、そのぶん上まで見せる
+const SONG = { town: 'town', plain: 'field', forest: 'dungeon', tower: 'dungeon' };
+const HEADROOM = { forest: 0.5, tower: 1.5 };
+const mapMusic = (keep = false) => playMusic(SONG[s.map], { keep });
 
 export const currentState = () => (active ? s : null);
 
@@ -57,27 +64,48 @@ function draw(now) {
   const h = map.rows.length;
   let px = s.x;
   let py = s.y;
-  let bob = 0;
+  let frame = 0;
   if (move) {
     const t = Math.min(1, (now - move.t0) / STEP_MS);
     px = move.x + (s.x - move.x) * t; py = move.y + (s.y - move.y) * t;
-    bob = t > 0.25 && t < 0.75 ? SCALE : 0;
+    if (t < 0.6) frame = 1;
   }
-  const camera = (p, view, size) => (size <= view ? (size - view) / 2 : Math.max(0, Math.min(size - view, p - (view - 1) / 2)));
+  const camera = (p, view, size, low = 0) => (size <= view ? (size - view) / 2 : Math.max(-low, Math.min(size - view, p - (view - 1) / 2)));
   const cx = camera(px, COLS, w);
-  const cy = camera(py, rows, h);
+  const cy = camera(py, rows, h, HEADROOM[s.map]);
   const ctx = $('map').getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = '#0a0d1c';
-  ctx.fillRect(0, 0, COLS * T, rows * T);
-  for (let y = Math.max(0, Math.floor(cy)); y < Math.min(h, cy + rows); y++) {
-    for (let x = Math.max(0, Math.floor(cx)); x < Math.min(w, cx + COLS); x++) {
-      const ch = tileAt(s.flags, s.map, x, y);
+  // マップの外は、木か壁が続いているように見せる
+  const at = (x, y) => tileAt(s.flags, s.map, x, y) ?? (map.floor === '_' ? '%' : '#');
+  const place = (art, x, y) => ctx.drawImage(art, Math.round((x + 0.5 - cx) * T - art.width / 2), Math.round((y + 1 - cy) * T) - art.height);
+  const left = Math.floor(cx) - 1;
+  const top = Math.floor(cy);
+  for (let y = top; y < cy + rows; y++) for (let x = left; x <= cx + COLS; x++) {
+    ctx.drawImage(groundTile(at(x, y), map, x, y, SCALE), Math.round((x - cx) * T), Math.round((y - cy) * T));
+  }
+  // 立っている物は、奥（上）から順に重ねる。背の高い物のために下の行も見る
+  const hero = walkSprite(P.heroOf(s), dir, frame);
+  const heroRow = Math.ceil(py);
+  const lights = [];
+  for (let y = top; y < cy + rows + 2; y++) {
+    for (let x = left; x <= cx + COLS; x++) {
+      const ch = at(x, y);
       const opened = ch === 'C' && s.chests.includes(chestId(s.map, x, y));
-      ctx.drawImage(tile(ch, map.floor, !!map.dark, opened, SCALE), Math.round((x - cx) * T), Math.round((y - cy) * T));
+      const art = objectTile(ch, map, x, y, { opened, bright: s.flags.boss }, SCALE);
+      if (art) place(art, x, y);
+      if (ch !== 'C' || !opened) lights.push([ch, x - cx, y - cy]);
+    }
+    if (y === heroRow) {
+      const [hx, hy] = [Math.round((px - cx) * T), Math.round((py - cy) * T)];
+      ctx.fillStyle = '#05070e66';
+      ctx.fillRect(hx + 9, hy + T - 6, T - 18, 6);
+      ctx.drawImage(hero, hx, hy + T - hero.height * SCALE - 2, hero.width * SCALE, hero.height * SCALE);
     }
   }
-  ctx.drawImage(memberSprite(P.heroOf(s), dir), Math.round((px - cx) * T), Math.round((py - cy) * T) - bob, T, T);
+  // 火が戻ると、町と草原の霧は晴れる
+  if (map.dark || !s.flags.boss) drawFog(ctx, cx, cy, now, SCALE, map.dark ? 0.5 : 0.2);
+  if (map.dark) drawNight(ctx, px - cx, py - cy, lights, SCALE);
+  drawGlows(ctx, lights, SCALE, now);
 }
 
 function loop(now) {
@@ -144,10 +172,12 @@ async function leave(exit, ch) {
     await say('古い灯台の扉は 固くとざされている。\n「灯のカギ」が 必要なようだ。');
     return;
   }
-  if (ch === 'K') await say('灯のカギが あたたかく光り、扉が 開いた。');
+  if (ch === 'K') await say({ text: '灯のカギが あたたかく光り、扉が 開いた。', se: 'chest' });
   s.map = exit.to;
   [s.x, s.y] = exit.at;
   steps = 0;
+  playSe('move');
+  mapMusic();
   refresh();
   saveNow(s, true);
 }
@@ -163,7 +193,7 @@ async function fight(foeIds) {
   }
   if (result === 'win' && foeIds[0] === 'golem') {
     s.flags.golem = true;
-    await say(['番人コケイワは 静かに くずれ落ちた。', '「灯のカギ」を 手に入れた！\nこれで 草原の北東にある 灯台へ入れる。']);
+    await say(['番人コケイワは 静かに くずれ落ちた。', { se: 'chest', text: '「灯のカギ」を 手に入れた！\nこれで 草原の北東にある 灯台へ入れる。' }]);
     saveNow(s);
   }
   if (result === 'win' && foeIds[0] === 'nox') {
@@ -179,6 +209,7 @@ async function fight(foeIds) {
     return;
   }
   showScreen('field');
+  mapMusic(result !== 'lose');
 }
 
 // 通れないマスに触れたとき、または「しらべる」を押したとき
@@ -205,7 +236,7 @@ async function touch(ch, x, y, checked = false) {
   if (ch === 'Q') {
     P.fullHeal(s);
     refresh();
-    await say('澄んだ泉だ。ひと口飲むと、\n体力と魔力が 全回復した。');
+    await say({ se: 'heal', text: '澄んだ泉だ。ひと口飲むと、\n体力と魔力が 全回復した。' });
     saveNow(s);
     return undefined;
   }
@@ -235,9 +266,9 @@ async function mayor() {
   P.addItem(s, 'firepot', 2);
   P.join(s, 'bram');
   refresh();
-  await say('50ルクスと ほたる草3つ、\n火打ち玉2つを 受け取った。');
+  await say({ se: 'chest', text: '50ルクスと ほたる草3つ、\n火打ち玉2つを 受け取った。' });
   await say(['……待て。わしも 行く。', 'あの夜、火の番をしていたのは わしだ。\n守れなかった。', '前に立つのは 引き受ける。\nおまえは おまえの やれることを やれ。'], 'ブラム');
-  await say('元衛兵の ブラムが 仲間に加わった！\n特技の「かばう」で 味方を守れる。\n町の出口は 南にある。');
+  await say({ se: 'join', text: '元衛兵の ブラムが 仲間に加わった！\n特技の「かばう」で 味方を守れる。\n町の出口は 南にある。' });
   saveNow(s);
   return undefined;
 }
@@ -248,7 +279,7 @@ async function openChest(id) {
   s.chests.push(id);
   if (c.gold) P.addGold(s, c.gold); else P.addItem(s, c.item, c.count);
   refresh();
-  return say(`宝箱を 開けた！\n${c.gold ? `${c.gold}ルクス` : `${ITEMS[c.item].name}${c.count}つ`}を 手に入れた。`);
+  return say({ se: 'chest', text: `宝箱を 開けた！\n${c.gold ? `${c.gold}ルクス` : `${ITEMS[c.item].name}${c.count}つ`}を 手に入れた。` });
 }
 
 function setupInput() {
@@ -309,6 +340,7 @@ export function enterField(state, h) {
   dir = 'down'; move = null; steps = 0;
   stopInput();
   showScreen('field');
+  mapMusic();
   resize();
   refresh();
   if (!active) { active = true; requestAnimationFrame(loop); }

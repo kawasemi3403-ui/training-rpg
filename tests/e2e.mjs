@@ -11,7 +11,8 @@ import { ENEMIES } from '../js/data/enemies.js';
 import { MAPS, isExit, isWalkable, tileAt } from '../js/maps.js';
 import * as P from '../js/party.js';
 import { OLD_SAVE_KEY, SAVE_KEY, importCode, validate } from '../js/save.js';
-import { makeState, oldSaves } from './helpers.mjs';
+import { SE, SONGS } from '../js/music.js';
+import { makeState, oldSaves, partyOfFour, stage1Saves } from './helpers.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -692,6 +693,160 @@ try {
       await layout('boss');
       await page.context().close();
     }
+  });
+
+  check('音: 最初のタップで始まり、止まったら次のタップで再開し、画面ごとに曲が変わる', async () => {
+    // 作られた AudioContext を記録する
+    const page = await open(undefined, () => {
+      const Real = window.AudioContext;
+      window.__ctx = [];
+      window.AudioContext = class extends Real { constructor() { super(); window.__ctx.push(this); } };
+    });
+    const state = () => page.evaluate(async () => (await import('./js/audio.js')).audioState());
+    const until = (v) => page.waitForFunction(async (x) => (await import('./js/audio.js')).audioState().playing === x, v);
+    assert.deepEqual(await state(), { state: 'none', wanted: 'title', playing: null, lastSe: null }, 'タップ前は何も作らない');
+    assert.equal(await page.evaluate(() => window.__ctx.length), 0);
+    await page.locator('.logo').tap();
+    await until('title');
+    await page.waitForFunction(() => window.__ctx[0].state === 'running' && window.__ctx[0].currentTime > 0.1);
+    // 別アプリへ移って止められた状態を作り、次のタップで戻ることを確かめる
+    await page.evaluate(() => window.__ctx[0].suspend());
+    assert.equal((await state()).state, 'suspended');
+    await page.locator('.logo').tap();
+    await page.waitForFunction(() => window.__ctx.at(-1).state === 'running');
+    const t = await page.evaluate(() => window.__ctx.at(-1).currentTime);
+    await page.waitForFunction((x) => window.__ctx.at(-1).currentTime > x + 0.2, t);
+    assert.equal(await page.evaluate(() => window.__ctx.length), 1, '作り直しは起きない');
+    await page.locator('#btn-new').tap();
+    assert.equal((await state()).lastSe, 'ok');
+    await page.locator('#btn-create-back').tap();
+    assert.equal((await state()).lastSe, 'cancel');
+    for (const [patch, song] of [[{}, 'town'], [at, 'field'], [{ map: 'forest', x: 3, y: 11 }, 'dungeon'], [{ map: 'tower', x: 6, y: 9, flags: { ...quest, golem: true } }, 'dungeon']]) {
+      await inject(page, makeState(patch));
+      await until(song);
+    }
+    for (const [foes, song] of [[['puru'], 'battle'], [['golem'], 'boss'], [['nox'], 'lastboss']]) {
+      await page.evaluate(async ([s, f]) => { (await import('./js/battle.js')).runBattle(s, f); }, [makeState(), foes]);
+      await until(song);
+    }
+    await page.context().close();
+  });
+
+  check('音: 音楽と効果音を別々に消せて、再読み込みしても残り、セーブは変わらない', async () => {
+    const page = await open();
+    const s = makeState();
+    await inject(page, s);
+    const raw = await saved(page);
+    const state = () => page.evaluate(async () => (await import('./js/audio.js')).audioState());
+    const config = () => page.evaluate(() => JSON.parse(localStorage.getItem('training-rpg:settings')));
+    assert.equal((await state()).playing, 'town');
+    await menu(page, '音の設定');
+    await tapText(page, '音楽');
+    await shot(page, 'sound');
+    assert.deepEqual(await config(), { music: false, se: true, fast: false });
+    assert.equal((await state()).playing, null);
+    await tapText(page, 'もどる');
+    assert.equal((await state()).lastSe, 'cancel', '効果音は鳴る');
+    await page.reload();
+    await page.locator('#btn-continue').tap();
+    assert.equal((await state()).playing, null);
+    assert.equal((await state()).lastSe, 'ok');
+    // 効果音だけを消す
+    await menu(page, '音の設定');
+    await tapText(page, '音楽'); await tapText(page, '効果音');
+    assert.deepEqual(await config(), { music: true, se: false, fast: false });
+    assert.equal((await state()).playing, 'town');
+    const last = (await state()).lastSe;
+    await tapText(page, 'もどる');
+    assert.equal((await state()).lastSe, last, '消した後は鳴らない');
+    assert.equal(await saved(page), raw);
+    assert.ok(!raw.includes('music'));
+    await page.context().close();
+  });
+
+  for (const [kind, ids] of [['song', Object.keys(SONGS).slice(0, 5)], ['song', Object.keys(SONGS).slice(5)], ['se', Object.keys(SE)]]) {
+    check(`音: 波形が無音でも音割れでもない（${kind} ${ids[0]}ほか${ids.length}種）`, async () => {
+      const page = await open();
+      page.setDefaultTimeout(60000);
+      const r = await page.evaluate(async ([k, list]) => {
+        const { render } = await import('./js/audio.js');
+        return Promise.all(list.map(async (id) => [id, await render(k, id)]));
+      }, [kind, ids]);
+      // 曲と派手な効果音が重なっても割れないこと
+      if (kind === 'song') r.push(['重なり', await page.evaluate(async (id) => (await import('./js/audio.js')).render('song', id, ['crit', 'down', 'levelup', 'bolt', 'hit']), ids.at(-1) === 'battle' ? 'battle' : 'lastboss')]);
+      if (process.env.LEVELS) console.log(r.map(([id, v]) => `${id} 最大${v.peak.toFixed(2)} 平均${v.rms.toFixed(3)}`).join('\n'));
+      for (const [id, { peak, rms }] of r) {
+        assert.ok(peak > 0.05 && rms > 0.0015, `${id} が小さすぎる ${peak} ${rms}`);
+        assert.ok(peak < 0.98, `${id} が割れる ${peak}`);
+      }
+      await page.context().close();
+    });
+  }
+
+  check('見た目: 味方の姿が、待機・攻撃・被ダメージ・戦闘不能で変わる', async () => {
+    const page = await open();
+    const s = partyOfFour(makeState({ map: 'tower', x: 6, y: 9, exp: 300 }));
+    s.party[3].hp = 0; s.party[2].hp = 1;
+    await inject(page, makeState());
+    await page.evaluate(async (state) => {
+      window.__poses = new Set();
+      new MutationObserver((list) => { for (const m of list) if (m.target.dataset.pose) window.__poses.add(m.target.dataset.pose); })
+        .observe(document.querySelector('#allies'), { attributes: true, attributeFilter: ['data-pose'], subtree: true });
+      (await import('./js/battle.js')).runBattle(state, ['armor', 'wisp']);
+    }, s);
+    await rand(page, 0.5);
+    assert.equal(await page.locator('.member').nth(3).getAttribute('data-pose'), 'down');
+    for (let i = 0; i < 5; i++) { await settle(page); await command(page, 'attack'); await pickFirst(page); await page.waitForTimeout(700); if (i === 0) await shot(page, 'poses'); }
+    assert.deepEqual(await page.evaluate(() => [...window.__poses].sort()), ['attack', 'down', 'hurt', 'idle']);
+    const pixels = await page.evaluate(async () => {
+      const { battleSprite } = await import('./js/sprites.js');
+      return ['idle', 'attack', 'hurt', 'down'].map((p) => battleSprite({ id: 'hero', job: 'mage' }, p).toDataURL());
+    });
+    assert.equal(new Set(pixels).size, 4);
+    await page.context().close();
+  });
+
+  check('見た目: ダンジョンは主人公の周囲だけ明るく、出口と宝箱の位置はわずかに見える', async () => {
+    const page = await open();
+    const light = (map, x, y) => page.evaluate(([w, h, px, py]) => {
+      const c = document.querySelector('#map');
+      const view = { x: Math.max(0, Math.min(w - 11, px - 5)) };
+      const ctx = c.getContext('2d');
+      const mean = (cx, cy) => { const d = ctx.getImageData(Math.max(0, cx - 60), Math.max(0, cy - 60), 120, 120).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] + d[i + 1] + d[i + 2]; return n / (d.length / 4) / 3; };
+      const rows = c.height / 48;
+      const low = h === 13 ? 0.5 : 1.5;
+      const vy = h <= rows ? (h - rows) / 2 : Math.max(-low, Math.min(h - rows, py - (rows - 1) / 2));
+      return { near: mean((px - view.x + 0.5) * 48, (py - vy + 0.5) * 48), far: mean(c.width - 70, 70) };
+    }, [MAPS[map].rows[0].length, MAPS[map].rows.length, x, y]);
+    await inject(page, makeState({ map: 'forest', x: 5, y: 11 }));
+    await page.waitForTimeout(100);
+    const dark = await light('forest', 5, 11);
+    assert.ok(dark.near > dark.far * 2, JSON.stringify(dark));
+    assert.ok(dark.far > 3, `真っ暗ではない ${JSON.stringify(dark)}`);
+    await shot(page, 'dungeon');
+    await inject(page, makeState({ map: 'tower', x: 6, y: 9, flags: { ...quest, golem: true } }));
+    await page.waitForTimeout(100);
+    await shot(page, 'tower-walls');
+    // 毎フレームの描画が重すぎないこと
+    const ms = await page.evaluate(async () => {
+      const t = performance.now();
+      for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+      return (performance.now() - t) / 30;
+    });
+    assert.ok(ms < 60, `1コマ ${ms.toFixed(1)}ms`);
+    await page.context().close();
+  });
+
+  check('段階1のセーブから、そのまま続きを遊べる', async () => {
+    const page = await open();
+    for (const { save: old, code } of stage1Saves.filter((o) => o.job === 'priest')) {
+      await inject(page, old);
+      assert.ok(!await visible(page, '.shade.talk'), '引き継ぎの案内は出ない');
+      const now = await saveGame(page);
+      assert.deepEqual({ ...now, time: 0 }, { ...old, time: 0 });
+      assert.deepEqual(importCode(code).state, old);
+    }
+    await page.context().close();
   });
 
   check('manifestとアイコンが読み込める', async () => {

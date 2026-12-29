@@ -1,0 +1,1021 @@
+[
+ {
+  "job": "sword",
+  "stage": "start",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 30,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {},
+   "flags": {
+    "quest": false,
+    "golem": false,
+    "boss": false
+   },
+   "chests": [],
+   "map": "town",
+   "x": 7,
+   "y": 5,
+   "inn": "town",
+   "battles": 0,
+   "time": 0,
+   "dex": {},
+   "party": [
+    {
+     "id": "hero",
+     "lv": 1,
+     "exp": 0,
+     "hp": 32,
+     "mp": 6,
+     "poison": false,
+     "job": "sword",
+     "jobs": {
+      "sword": {
+       "jp": 0,
+       "sub": null
+      },
+      "mage": {
+       "jp": 0,
+       "sub": null
+      },
+      "priest": {
+       "jp": 0,
+       "sub": null
+      }
+     },
+     "equip": {
+      "weapon": "w0",
+      "armor": "a0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6MzAsIml0ZW1zIjp7ImhlcmIiOjIsImRyb3AiOjAsImFudGlkb3RlIjowLCJlbWJlciI6MCwiYnJvdGgiOjAsImZpcmVwb3QiOjAsImljZXBvdCI6MH0sImdlYXIiOnt9LCJmbGFncyI6eyJxdWVzdCI6ZmFsc2UsImdvbGVtIjpmYWxzZSwiYm9zcyI6ZmFsc2V9LCJjaGVzdHMiOltdLCJtYXAiOiJ0b3duIiwieCI6NywieSI6NSwiaW5uIjoidG93biIsImJhdHRsZXMiOjAsInRpbWUiOjAsImRleCI6e30sInBhcnR5IjpbeyJpZCI6Imhlcm8iLCJsdiI6MSwiZXhwIjowLCJocCI6MzIsIm1wIjo2LCJwb2lzb24iOmZhbHNlLCJqb2IiOiJzd29yZCIsImpvYnMiOnsic3dvcmQiOnsianAiOjAsInN1YiI6bnVsbH0sIm1hZ2UiOnsianAiOjAsInN1YiI6bnVsbH0sInByaWVzdCI6eyJqcCI6MCwic3ViIjpudWxsfX0sImVxdWlwIjp7IndlYXBvbiI6IncwIiwiYXJtb3IiOiJhMCIsImFjYyI6bnVsbH19XX0.1589fd7a"
+ },
+ {
+  "job": "sword",
+  "stage": "quest",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 88,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {},
+   "flags": {
+    "quest": true,
+    "golem": false,
+    "boss": false
+   },
+   "chests": [],
+   "map": "plain",
+   "x": 5,
+   "y": 13,
+   "inn": "town",
+   "battles": 6,
+   "time": 320,
+   "dex": {},
+   "party": [
+    {
+     "id": "hero",
+     "lv": 3,
+     "exp": 60,
+     "hp": 46,
+     "mp": 10,
+     "poison": false,
+     "job": "sword",
+     "jobs": {
+      "sword": {
+       "jp": 0,
+       "sub": null
+      },
+      "mage": {
+       "jp": 0,
+       "sub": null
+      },
+      "priest": {
+       "jp": 0,
+       "sub": null
+      }
+     },
+     "equip": {
+      "weapon": "w0",
+      "armor": "a0",
+      "acc": null
+     }
+    },
+    {
+     "id": "bram",
+     "lv": 3,
+     "exp": 60,
+     "hp": 50,
+     "mp": 9,
+     "poison": false,
+     "equip": {
+      "weapon": "b0",
+      "armor": "ba0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6ODgsIml0ZW1zIjp7ImhlcmIiOjIsImRyb3AiOjAsImFudGlkb3RlIjowLCJlbWJlciI6MCwiYnJvdGgiOjAsImZpcmVwb3QiOjAsImljZXBvdCI6MH0sImdlYXIiOnt9LCJmbGFncyI6eyJxdWVzdCI6dHJ1ZSwiZ29sZW0iOmZhbHNlLCJib3NzIjpmYWxzZX0sImNoZXN0cyI6W10sIm1hcCI6InBsYWluIiwieCI6NSwieSI6MTMsImlubiI6InRvd24iLCJiYXR0bGVzIjo2LCJ0aW1lIjozMjAsImRleCI6e30sInBhcnR5IjpbeyJpZCI6Imhlcm8iLCJsdiI6MywiZXhwIjo2MCwiaHAiOjQ2LCJtcCI6MTAsInBvaXNvbiI6ZmFsc2UsImpvYiI6InN3b3JkIiwiam9icyI6eyJzd29yZCI6eyJqcCI6MCwic3ViIjpudWxsfSwibWFnZSI6eyJqcCI6MCwic3ViIjpudWxsfSwicHJpZXN0Ijp7ImpwIjowLCJzdWIiOm51bGx9fSwiZXF1aXAiOnsid2VhcG9uIjoidzAiLCJhcm1vciI6ImEwIiwiYWNjIjpudWxsfX0seyJpZCI6ImJyYW0iLCJsdiI6MywiZXhwIjo2MCwiaHAiOjUwLCJtcCI6OSwicG9pc29uIjpmYWxzZSwiZXF1aXAiOnsid2VhcG9uIjoiYjAiLCJhcm1vciI6ImJhMCIsImFjYyI6bnVsbH19XX0.dbe0da18"
+ },
+ {
+  "job": "sword",
+  "stage": "golem",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 240,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {
+    "m1": 1,
+    "r1": 1,
+    "c2": 1,
+    "w0": 1,
+    "b0": 1
+   },
+   "flags": {
+    "quest": true,
+    "golem": true,
+    "boss": false
+   },
+   "chests": [
+    "forest:1,1"
+   ],
+   "map": "forest",
+   "x": 14,
+   "y": 1,
+   "inn": "town",
+   "battles": 24,
+   "time": 1100,
+   "dex": {
+    "puru": {
+     "kills": 9,
+     "known": [
+      "phys",
+      "bolt"
+     ]
+    },
+    "jelly": {
+     "kills": 2,
+     "known": [
+      "phys",
+      "magic",
+      "fire"
+     ]
+    }
+   },
+   "party": [
+    {
+     "id": "hero",
+     "lv": 7,
+     "exp": 420,
+     "hp": 69,
+     "mp": 18,
+     "poison": false,
+     "job": "sword",
+     "jobs": {
+      "sword": {
+       "jp": 55,
+       "sub": null
+      },
+      "mage": {
+       "jp": 90,
+       "sub": null
+      },
+      "priest": {
+       "jp": 0,
+       "sub": null
+      }
+     },
+     "equip": {
+      "weapon": "s1",
+      "armor": "a0",
+      "acc": null
+     }
+    },
+    {
+     "id": "bram",
+     "lv": 7,
+     "exp": 420,
+     "hp": 80,
+     "mp": 16,
+     "poison": false,
+     "equip": {
+      "weapon": "b1",
+      "armor": "ba0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6MjQwLCJpdGVtcyI6eyJoZXJiIjoyLCJkcm9wIjowLCJhbnRpZG90ZSI6MCwiZW1iZXIiOjAsImJyb3RoIjowLCJmaXJlcG90IjowLCJpY2Vwb3QiOjB9LCJnZWFyIjp7Im0xIjoxLCJyMSI6MSwiYzIiOjEsIncwIjoxLCJiMCI6MX0sImZsYWdzIjp7InF1ZXN0Ijp0cnVlLCJnb2xlbSI6dHJ1ZSwiYm9zcyI6ZmFsc2V9LCJjaGVzdHMiOlsiZm9yZXN0OjEsMSJdLCJtYXAiOiJmb3Jlc3QiLCJ4IjoxNCwieSI6MSwiaW5uIjoidG93biIsImJhdHRsZXMiOjI0LCJ0aW1lIjoxMTAwLCJkZXgiOnsicHVydSI6eyJraWxscyI6OSwia25vd24iOlsicGh5cyIsImJvbHQiXX0sImplbGx5Ijp7ImtpbGxzIjoyLCJrbm93biI6WyJwaHlzIiwibWFnaWMiLCJmaXJlIl19fSwicGFydHkiOlt7ImlkIjoiaGVybyIsImx2Ijo3LCJleHAiOjQyMCwiaHAiOjY5LCJtcCI6MTgsInBvaXNvbiI6ZmFsc2UsImpvYiI6InN3b3JkIiwiam9icyI6eyJzd29yZCI6eyJqcCI6NTUsInN1YiI6bnVsbH0sIm1hZ2UiOnsianAiOjkwLCJzdWIiOm51bGx9LCJwcmllc3QiOnsianAiOjAsInN1YiI6bnVsbH19LCJlcXVpcCI6eyJ3ZWFwb24iOiJzMSIsImFybW9yIjoiYTAiLCJhY2MiOm51bGx9fSx7ImlkIjoiYnJhbSIsImx2Ijo3LCJleHAiOjQyMCwiaHAiOjgwLCJtcCI6MTYsInBvaXNvbiI6ZmFsc2UsImVxdWlwIjp7IndlYXBvbiI6ImIxIiwiYXJtb3IiOiJiYTAiLCJhY2MiOm51bGx9fV19.172d8f8d"
+ },
+ {
+  "job": "sword",
+  "stage": "boss",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 610,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {
+    "m1": 1,
+    "r1": 1,
+    "c2": 1,
+    "w0": 1,
+    "b0": 1
+   },
+   "flags": {
+    "quest": true,
+    "golem": true,
+    "boss": true
+   },
+   "chests": [
+    "forest:1,1",
+    "forest:15,11",
+    "tower:3,8"
+   ],
+   "map": "town",
+   "x": 7,
+   "y": 5,
+   "inn": "town",
+   "battles": 41,
+   "time": 1900,
+   "dex": {
+    "puru": {
+     "kills": 9,
+     "known": [
+      "phys",
+      "bolt"
+     ]
+    },
+    "jelly": {
+     "kills": 2,
+     "known": [
+      "phys",
+      "magic",
+      "fire"
+     ]
+    }
+   },
+   "party": [
+    {
+     "id": "hero",
+     "lv": 10,
+     "exp": 1100,
+     "hp": 90,
+     "mp": 24,
+     "poison": false,
+     "job": "sword",
+     "jobs": {
+      "sword": {
+       "jp": 55,
+       "sub": null
+      },
+      "mage": {
+       "jp": 90,
+       "sub": null
+      },
+      "priest": {
+       "jp": 0,
+       "sub": null
+      }
+     },
+     "equip": {
+      "weapon": "s1",
+      "armor": "a0",
+      "acc": null
+     }
+    },
+    {
+     "id": "bram",
+     "lv": 10,
+     "exp": 1100,
+     "hp": 102,
+     "mp": 22,
+     "poison": false,
+     "equip": {
+      "weapon": "b1",
+      "armor": "ba0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6NjEwLCJpdGVtcyI6eyJoZXJiIjoyLCJkcm9wIjowLCJhbnRpZG90ZSI6MCwiZW1iZXIiOjAsImJyb3RoIjowLCJmaXJlcG90IjowLCJpY2Vwb3QiOjB9LCJnZWFyIjp7Im0xIjoxLCJyMSI6MSwiYzIiOjEsIncwIjoxLCJiMCI6MX0sImZsYWdzIjp7InF1ZXN0Ijp0cnVlLCJnb2xlbSI6dHJ1ZSwiYm9zcyI6dHJ1ZX0sImNoZXN0cyI6WyJmb3Jlc3Q6MSwxIiwiZm9yZXN0OjE1LDExIiwidG93ZXI6Myw4Il0sIm1hcCI6InRvd24iLCJ4Ijo3LCJ5Ijo1LCJpbm4iOiJ0b3duIiwiYmF0dGxlcyI6NDEsInRpbWUiOjE5MDAsImRleCI6eyJwdXJ1Ijp7ImtpbGxzIjo5LCJrbm93biI6WyJwaHlzIiwiYm9sdCJdfSwiamVsbHkiOnsia2lsbHMiOjIsImtub3duIjpbInBoeXMiLCJtYWdpYyIsImZpcmUiXX19LCJwYXJ0eSI6W3siaWQiOiJoZXJvIiwibHYiOjEwLCJleHAiOjExMDAsImhwIjo5MCwibXAiOjI0LCJwb2lzb24iOmZhbHNlLCJqb2IiOiJzd29yZCIsImpvYnMiOnsic3dvcmQiOnsianAiOjU1LCJzdWIiOm51bGx9LCJtYWdlIjp7ImpwIjo5MCwic3ViIjpudWxsfSwicHJpZXN0Ijp7ImpwIjowLCJzdWIiOm51bGx9fSwiZXF1aXAiOnsid2VhcG9uIjoiczEiLCJhcm1vciI6ImEwIiwiYWNjIjpudWxsfX0seyJpZCI6ImJyYW0iLCJsdiI6MTAsImV4cCI6MTEwMCwiaHAiOjEwMiwibXAiOjIyLCJwb2lzb24iOmZhbHNlLCJlcXVpcCI6eyJ3ZWFwb24iOiJiMSIsImFybW9yIjoiYmEwIiwiYWNjIjpudWxsfX1dfQ.79d36ec6"
+ },
+ {
+  "job": "mage",
+  "stage": "start",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 30,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {},
+   "flags": {
+    "quest": false,
+    "golem": false,
+    "boss": false
+   },
+   "chests": [],
+   "map": "town",
+   "x": 7,
+   "y": 5,
+   "inn": "town",
+   "battles": 0,
+   "time": 0,
+   "dex": {},
+   "party": [
+    {
+     "id": "hero",
+     "lv": 1,
+     "exp": 0,
+     "hp": 22,
+     "mp": 16,
+     "poison": false,
+     "job": "mage",
+     "jobs": {
+      "sword": {
+       "jp": 0,
+       "sub": null
+      },
+      "mage": {
+       "jp": 0,
+       "sub": null
+      },
+      "priest": {
+       "jp": 0,
+       "sub": null
+      }
+     },
+     "equip": {
+      "weapon": "w0",
+      "armor": "a0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6MzAsIml0ZW1zIjp7ImhlcmIiOjIsImRyb3AiOjAsImFudGlkb3RlIjowLCJlbWJlciI6MCwiYnJvdGgiOjAsImZpcmVwb3QiOjAsImljZXBvdCI6MH0sImdlYXIiOnt9LCJmbGFncyI6eyJxdWVzdCI6ZmFsc2UsImdvbGVtIjpmYWxzZSwiYm9zcyI6ZmFsc2V9LCJjaGVzdHMiOltdLCJtYXAiOiJ0b3duIiwieCI6NywieSI6NSwiaW5uIjoidG93biIsImJhdHRsZXMiOjAsInRpbWUiOjAsImRleCI6e30sInBhcnR5IjpbeyJpZCI6Imhlcm8iLCJsdiI6MSwiZXhwIjowLCJocCI6MjIsIm1wIjoxNiwicG9pc29uIjpmYWxzZSwiam9iIjoibWFnZSIsImpvYnMiOnsic3dvcmQiOnsianAiOjAsInN1YiI6bnVsbH0sIm1hZ2UiOnsianAiOjAsInN1YiI6bnVsbH0sInByaWVzdCI6eyJqcCI6MCwic3ViIjpudWxsfX0sImVxdWlwIjp7IndlYXBvbiI6IncwIiwiYXJtb3IiOiJhMCIsImFjYyI6bnVsbH19XX0.a87574cd"
+ },
+ {
+  "job": "mage",
+  "stage": "quest",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 88,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {},
+   "flags": {
+    "quest": true,
+    "golem": false,
+    "boss": false
+   },
+   "chests": [],
+   "map": "plain",
+   "x": 5,
+   "y": 13,
+   "inn": "town",
+   "battles": 6,
+   "time": 320,
+   "dex": {},
+   "party": [
+    {
+     "id": "hero",
+     "lv": 3,
+     "exp": 60,
+     "hp": 34,
+     "mp": 27,
+     "poison": false,
+     "job": "mage",
+     "jobs": {
+      "sword": {
+       "jp": 0,
+       "sub": null
+      },
+      "mage": {
+       "jp": 0,
+       "sub": null
+      },
+      "priest": {
+       "jp": 0,
+       "sub": null
+      }
+     },
+     "equip": {
+      "weapon": "w0",
+      "armor": "a0",
+      "acc": null
+     }
+    },
+    {
+     "id": "bram",
+     "lv": 3,
+     "exp": 60,
+     "hp": 50,
+     "mp": 9,
+     "poison": false,
+     "equip": {
+      "weapon": "b0",
+      "armor": "ba0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6ODgsIml0ZW1zIjp7ImhlcmIiOjIsImRyb3AiOjAsImFudGlkb3RlIjowLCJlbWJlciI6MCwiYnJvdGgiOjAsImZpcmVwb3QiOjAsImljZXBvdCI6MH0sImdlYXIiOnt9LCJmbGFncyI6eyJxdWVzdCI6dHJ1ZSwiZ29sZW0iOmZhbHNlLCJib3NzIjpmYWxzZX0sImNoZXN0cyI6W10sIm1hcCI6InBsYWluIiwieCI6NSwieSI6MTMsImlubiI6InRvd24iLCJiYXR0bGVzIjo2LCJ0aW1lIjozMjAsImRleCI6e30sInBhcnR5IjpbeyJpZCI6Imhlcm8iLCJsdiI6MywiZXhwIjo2MCwiaHAiOjM0LCJtcCI6MjcsInBvaXNvbiI6ZmFsc2UsImpvYiI6Im1hZ2UiLCJqb2JzIjp7InN3b3JkIjp7ImpwIjowLCJzdWIiOm51bGx9LCJtYWdlIjp7ImpwIjowLCJzdWIiOm51bGx9LCJwcmllc3QiOnsianAiOjAsInN1YiI6bnVsbH19LCJlcXVpcCI6eyJ3ZWFwb24iOiJ3MCIsImFybW9yIjoiYTAiLCJhY2MiOm51bGx9fSx7ImlkIjoiYnJhbSIsImx2IjozLCJleHAiOjYwLCJocCI6NTAsIm1wIjo5LCJwb2lzb24iOmZhbHNlLCJlcXVpcCI6eyJ3ZWFwb24iOiJiMCIsImFybW9yIjoiYmEwIiwiYWNjIjpudWxsfX1dfQ.1f5e3102"
+ },
+ {
+  "job": "mage",
+  "stage": "golem",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 240,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {
+    "s1": 1,
+    "w0": 1,
+    "a0": 1,
+    "b0": 1
+   },
+   "flags": {
+    "quest": true,
+    "golem": true,
+    "boss": false
+   },
+   "chests": [
+    "forest:1,1"
+   ],
+   "map": "forest",
+   "x": 14,
+   "y": 1,
+   "inn": "town",
+   "battles": 24,
+   "time": 1100,
+   "dex": {
+    "puru": {
+     "kills": 9,
+     "known": [
+      "phys",
+      "bolt"
+     ]
+    },
+    "jelly": {
+     "kills": 2,
+     "known": [
+      "phys",
+      "magic",
+      "fire"
+     ]
+    }
+   },
+   "party": [
+    {
+     "id": "hero",
+     "lv": 7,
+     "exp": 420,
+     "hp": 54,
+     "mp": 49,
+     "poison": false,
+     "job": "mage",
+     "jobs": {
+      "sword": {
+       "jp": 55,
+       "sub": null
+      },
+      "mage": {
+       "jp": 90,
+       "sub": "smash"
+      },
+      "priest": {
+       "jp": 0,
+       "sub": null
+      }
+     },
+     "equip": {
+      "weapon": "m1",
+      "armor": "r1",
+      "acc": "c2"
+     }
+    },
+    {
+     "id": "bram",
+     "lv": 7,
+     "exp": 420,
+     "hp": 80,
+     "mp": 16,
+     "poison": false,
+     "equip": {
+      "weapon": "b1",
+      "armor": "ba0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6MjQwLCJpdGVtcyI6eyJoZXJiIjoyLCJkcm9wIjowLCJhbnRpZG90ZSI6MCwiZW1iZXIiOjAsImJyb3RoIjowLCJmaXJlcG90IjowLCJpY2Vwb3QiOjB9LCJnZWFyIjp7InMxIjoxLCJ3MCI6MSwiYTAiOjEsImIwIjoxfSwiZmxhZ3MiOnsicXVlc3QiOnRydWUsImdvbGVtIjp0cnVlLCJib3NzIjpmYWxzZX0sImNoZXN0cyI6WyJmb3Jlc3Q6MSwxIl0sIm1hcCI6ImZvcmVzdCIsIngiOjE0LCJ5IjoxLCJpbm4iOiJ0b3duIiwiYmF0dGxlcyI6MjQsInRpbWUiOjExMDAsImRleCI6eyJwdXJ1Ijp7ImtpbGxzIjo5LCJrbm93biI6WyJwaHlzIiwiYm9sdCJdfSwiamVsbHkiOnsia2lsbHMiOjIsImtub3duIjpbInBoeXMiLCJtYWdpYyIsImZpcmUiXX19LCJwYXJ0eSI6W3siaWQiOiJoZXJvIiwibHYiOjcsImV4cCI6NDIwLCJocCI6NTQsIm1wIjo0OSwicG9pc29uIjpmYWxzZSwiam9iIjoibWFnZSIsImpvYnMiOnsic3dvcmQiOnsianAiOjU1LCJzdWIiOm51bGx9LCJtYWdlIjp7ImpwIjo5MCwic3ViIjoic21hc2gifSwicHJpZXN0Ijp7ImpwIjowLCJzdWIiOm51bGx9fSwiZXF1aXAiOnsid2VhcG9uIjoibTEiLCJhcm1vciI6InIxIiwiYWNjIjoiYzIifX0seyJpZCI6ImJyYW0iLCJsdiI6NywiZXhwIjo0MjAsImhwIjo4MCwibXAiOjE2LCJwb2lzb24iOmZhbHNlLCJlcXVpcCI6eyJ3ZWFwb24iOiJiMSIsImFybW9yIjoiYmEwIiwiYWNjIjpudWxsfX1dfQ.92a71867"
+ },
+ {
+  "job": "mage",
+  "stage": "boss",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 610,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {
+    "s1": 1,
+    "w0": 1,
+    "a0": 1,
+    "b0": 1
+   },
+   "flags": {
+    "quest": true,
+    "golem": true,
+    "boss": true
+   },
+   "chests": [
+    "forest:1,1",
+    "forest:15,11",
+    "tower:3,8"
+   ],
+   "map": "town",
+   "x": 7,
+   "y": 5,
+   "inn": "town",
+   "battles": 41,
+   "time": 1900,
+   "dex": {
+    "puru": {
+     "kills": 9,
+     "known": [
+      "phys",
+      "bolt"
+     ]
+    },
+    "jelly": {
+     "kills": 2,
+     "known": [
+      "phys",
+      "magic",
+      "fire"
+     ]
+    }
+   },
+   "party": [
+    {
+     "id": "hero",
+     "lv": 10,
+     "exp": 1100,
+     "hp": 73,
+     "mp": 65,
+     "poison": false,
+     "job": "mage",
+     "jobs": {
+      "sword": {
+       "jp": 55,
+       "sub": null
+      },
+      "mage": {
+       "jp": 90,
+       "sub": "smash"
+      },
+      "priest": {
+       "jp": 0,
+       "sub": null
+      }
+     },
+     "equip": {
+      "weapon": "m1",
+      "armor": "r1",
+      "acc": "c2"
+     }
+    },
+    {
+     "id": "bram",
+     "lv": 10,
+     "exp": 1100,
+     "hp": 102,
+     "mp": 22,
+     "poison": false,
+     "equip": {
+      "weapon": "b1",
+      "armor": "ba0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6NjEwLCJpdGVtcyI6eyJoZXJiIjoyLCJkcm9wIjowLCJhbnRpZG90ZSI6MCwiZW1iZXIiOjAsImJyb3RoIjowLCJmaXJlcG90IjowLCJpY2Vwb3QiOjB9LCJnZWFyIjp7InMxIjoxLCJ3MCI6MSwiYTAiOjEsImIwIjoxfSwiZmxhZ3MiOnsicXVlc3QiOnRydWUsImdvbGVtIjp0cnVlLCJib3NzIjp0cnVlfSwiY2hlc3RzIjpbImZvcmVzdDoxLDEiLCJmb3Jlc3Q6MTUsMTEiLCJ0b3dlcjozLDgiXSwibWFwIjoidG93biIsIngiOjcsInkiOjUsImlubiI6InRvd24iLCJiYXR0bGVzIjo0MSwidGltZSI6MTkwMCwiZGV4Ijp7InB1cnUiOnsia2lsbHMiOjksImtub3duIjpbInBoeXMiLCJib2x0Il19LCJqZWxseSI6eyJraWxscyI6Miwia25vd24iOlsicGh5cyIsIm1hZ2ljIiwiZmlyZSJdfX0sInBhcnR5IjpbeyJpZCI6Imhlcm8iLCJsdiI6MTAsImV4cCI6MTEwMCwiaHAiOjczLCJtcCI6NjUsInBvaXNvbiI6ZmFsc2UsImpvYiI6Im1hZ2UiLCJqb2JzIjp7InN3b3JkIjp7ImpwIjo1NSwic3ViIjpudWxsfSwibWFnZSI6eyJqcCI6OTAsInN1YiI6InNtYXNoIn0sInByaWVzdCI6eyJqcCI6MCwic3ViIjpudWxsfX0sImVxdWlwIjp7IndlYXBvbiI6Im0xIiwiYXJtb3IiOiJyMSIsImFjYyI6ImMyIn19LHsiaWQiOiJicmFtIiwibHYiOjEwLCJleHAiOjExMDAsImhwIjoxMDIsIm1wIjoyMiwicG9pc29uIjpmYWxzZSwiZXF1aXAiOnsid2VhcG9uIjoiYjEiLCJhcm1vciI6ImJhMCIsImFjYyI6bnVsbH19XX0.41bcfac3"
+ },
+ {
+  "job": "priest",
+  "stage": "start",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 30,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {},
+   "flags": {
+    "quest": false,
+    "golem": false,
+    "boss": false
+   },
+   "chests": [],
+   "map": "town",
+   "x": 7,
+   "y": 5,
+   "inn": "town",
+   "battles": 0,
+   "time": 0,
+   "dex": {},
+   "party": [
+    {
+     "id": "hero",
+     "lv": 1,
+     "exp": 0,
+     "hp": 26,
+     "mp": 12,
+     "poison": false,
+     "job": "priest",
+     "jobs": {
+      "sword": {
+       "jp": 0,
+       "sub": null
+      },
+      "mage": {
+       "jp": 0,
+       "sub": null
+      },
+      "priest": {
+       "jp": 0,
+       "sub": null
+      }
+     },
+     "equip": {
+      "weapon": "w0",
+      "armor": "a0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6MzAsIml0ZW1zIjp7ImhlcmIiOjIsImRyb3AiOjAsImFudGlkb3RlIjowLCJlbWJlciI6MCwiYnJvdGgiOjAsImZpcmVwb3QiOjAsImljZXBvdCI6MH0sImdlYXIiOnt9LCJmbGFncyI6eyJxdWVzdCI6ZmFsc2UsImdvbGVtIjpmYWxzZSwiYm9zcyI6ZmFsc2V9LCJjaGVzdHMiOltdLCJtYXAiOiJ0b3duIiwieCI6NywieSI6NSwiaW5uIjoidG93biIsImJhdHRsZXMiOjAsInRpbWUiOjAsImRleCI6e30sInBhcnR5IjpbeyJpZCI6Imhlcm8iLCJsdiI6MSwiZXhwIjowLCJocCI6MjYsIm1wIjoxMiwicG9pc29uIjpmYWxzZSwiam9iIjoicHJpZXN0Iiwiam9icyI6eyJzd29yZCI6eyJqcCI6MCwic3ViIjpudWxsfSwibWFnZSI6eyJqcCI6MCwic3ViIjpudWxsfSwicHJpZXN0Ijp7ImpwIjowLCJzdWIiOm51bGx9fSwiZXF1aXAiOnsid2VhcG9uIjoidzAiLCJhcm1vciI6ImEwIiwiYWNjIjpudWxsfX1dfQ.3feb64ec"
+ },
+ {
+  "job": "priest",
+  "stage": "quest",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 88,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {},
+   "flags": {
+    "quest": true,
+    "golem": false,
+    "boss": false
+   },
+   "chests": [],
+   "map": "plain",
+   "x": 5,
+   "y": 13,
+   "inn": "town",
+   "battles": 6,
+   "time": 320,
+   "dex": {},
+   "party": [
+    {
+     "id": "hero",
+     "lv": 3,
+     "exp": 60,
+     "hp": 38,
+     "mp": 21,
+     "poison": false,
+     "job": "priest",
+     "jobs": {
+      "sword": {
+       "jp": 0,
+       "sub": null
+      },
+      "mage": {
+       "jp": 0,
+       "sub": null
+      },
+      "priest": {
+       "jp": 0,
+       "sub": null
+      }
+     },
+     "equip": {
+      "weapon": "w0",
+      "armor": "a0",
+      "acc": null
+     }
+    },
+    {
+     "id": "bram",
+     "lv": 3,
+     "exp": 60,
+     "hp": 50,
+     "mp": 9,
+     "poison": false,
+     "equip": {
+      "weapon": "b0",
+      "armor": "ba0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6ODgsIml0ZW1zIjp7ImhlcmIiOjIsImRyb3AiOjAsImFudGlkb3RlIjowLCJlbWJlciI6MCwiYnJvdGgiOjAsImZpcmVwb3QiOjAsImljZXBvdCI6MH0sImdlYXIiOnt9LCJmbGFncyI6eyJxdWVzdCI6dHJ1ZSwiZ29sZW0iOmZhbHNlLCJib3NzIjpmYWxzZX0sImNoZXN0cyI6W10sIm1hcCI6InBsYWluIiwieCI6NSwieSI6MTMsImlubiI6InRvd24iLCJiYXR0bGVzIjo2LCJ0aW1lIjozMjAsImRleCI6e30sInBhcnR5IjpbeyJpZCI6Imhlcm8iLCJsdiI6MywiZXhwIjo2MCwiaHAiOjM4LCJtcCI6MjEsInBvaXNvbiI6ZmFsc2UsImpvYiI6InByaWVzdCIsImpvYnMiOnsic3dvcmQiOnsianAiOjAsInN1YiI6bnVsbH0sIm1hZ2UiOnsianAiOjAsInN1YiI6bnVsbH0sInByaWVzdCI6eyJqcCI6MCwic3ViIjpudWxsfX0sImVxdWlwIjp7IndlYXBvbiI6IncwIiwiYXJtb3IiOiJhMCIsImFjYyI6bnVsbH19LHsiaWQiOiJicmFtIiwibHYiOjMsImV4cCI6NjAsImhwIjo1MCwibXAiOjksInBvaXNvbiI6ZmFsc2UsImVxdWlwIjp7IndlYXBvbiI6ImIwIiwiYXJtb3IiOiJiYTAiLCJhY2MiOm51bGx9fV19.b3e9dfc2"
+ },
+ {
+  "job": "priest",
+  "stage": "golem",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 240,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {
+    "s1": 1,
+    "m1": 1,
+    "a0": 1,
+    "b0": 1
+   },
+   "flags": {
+    "quest": true,
+    "golem": true,
+    "boss": false
+   },
+   "chests": [
+    "forest:1,1"
+   ],
+   "map": "forest",
+   "x": 14,
+   "y": 1,
+   "inn": "town",
+   "battles": 24,
+   "time": 1100,
+   "dex": {
+    "puru": {
+     "kills": 9,
+     "known": [
+      "phys",
+      "bolt"
+     ]
+    },
+    "jelly": {
+     "kills": 2,
+     "known": [
+      "phys",
+      "magic",
+      "fire"
+     ]
+    }
+   },
+   "party": [
+    {
+     "id": "hero",
+     "lv": 7,
+     "exp": 420,
+     "hp": 58,
+     "mp": 39,
+     "poison": false,
+     "job": "priest",
+     "jobs": {
+      "sword": {
+       "jp": 55,
+       "sub": null
+      },
+      "mage": {
+       "jp": 90,
+       "sub": null
+      },
+      "priest": {
+       "jp": 0,
+       "sub": "smash"
+      }
+     },
+     "equip": {
+      "weapon": "w0",
+      "armor": "r1",
+      "acc": "c2"
+     }
+    },
+    {
+     "id": "bram",
+     "lv": 7,
+     "exp": 420,
+     "hp": 80,
+     "mp": 16,
+     "poison": false,
+     "equip": {
+      "weapon": "b1",
+      "armor": "ba0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6MjQwLCJpdGVtcyI6eyJoZXJiIjoyLCJkcm9wIjowLCJhbnRpZG90ZSI6MCwiZW1iZXIiOjAsImJyb3RoIjowLCJmaXJlcG90IjowLCJpY2Vwb3QiOjB9LCJnZWFyIjp7InMxIjoxLCJtMSI6MSwiYTAiOjEsImIwIjoxfSwiZmxhZ3MiOnsicXVlc3QiOnRydWUsImdvbGVtIjp0cnVlLCJib3NzIjpmYWxzZX0sImNoZXN0cyI6WyJmb3Jlc3Q6MSwxIl0sIm1hcCI6ImZvcmVzdCIsIngiOjE0LCJ5IjoxLCJpbm4iOiJ0b3duIiwiYmF0dGxlcyI6MjQsInRpbWUiOjExMDAsImRleCI6eyJwdXJ1Ijp7ImtpbGxzIjo5LCJrbm93biI6WyJwaHlzIiwiYm9sdCJdfSwiamVsbHkiOnsia2lsbHMiOjIsImtub3duIjpbInBoeXMiLCJtYWdpYyIsImZpcmUiXX19LCJwYXJ0eSI6W3siaWQiOiJoZXJvIiwibHYiOjcsImV4cCI6NDIwLCJocCI6NTgsIm1wIjozOSwicG9pc29uIjpmYWxzZSwiam9iIjoicHJpZXN0Iiwiam9icyI6eyJzd29yZCI6eyJqcCI6NTUsInN1YiI6bnVsbH0sIm1hZ2UiOnsianAiOjkwLCJzdWIiOm51bGx9LCJwcmllc3QiOnsianAiOjAsInN1YiI6InNtYXNoIn19LCJlcXVpcCI6eyJ3ZWFwb24iOiJ3MCIsImFybW9yIjoicjEiLCJhY2MiOiJjMiJ9fSx7ImlkIjoiYnJhbSIsImx2Ijo3LCJleHAiOjQyMCwiaHAiOjgwLCJtcCI6MTYsInBvaXNvbiI6ZmFsc2UsImVxdWlwIjp7IndlYXBvbiI6ImIxIiwiYXJtb3IiOiJiYTAiLCJhY2MiOm51bGx9fV19.a3016b11"
+ },
+ {
+  "job": "priest",
+  "stage": "boss",
+  "save": {
+   "v": 2,
+   "name": "テスト",
+   "gold": 610,
+   "items": {
+    "herb": 2,
+    "drop": 0,
+    "antidote": 0,
+    "ember": 0,
+    "broth": 0,
+    "firepot": 0,
+    "icepot": 0
+   },
+   "gear": {
+    "s1": 1,
+    "m1": 1,
+    "a0": 1,
+    "b0": 1
+   },
+   "flags": {
+    "quest": true,
+    "golem": true,
+    "boss": true
+   },
+   "chests": [
+    "forest:1,1",
+    "forest:15,11",
+    "tower:3,8"
+   ],
+   "map": "town",
+   "x": 7,
+   "y": 5,
+   "inn": "town",
+   "battles": 41,
+   "time": 1900,
+   "dex": {
+    "puru": {
+     "kills": 9,
+     "known": [
+      "phys",
+      "bolt"
+     ]
+    },
+    "jelly": {
+     "kills": 2,
+     "known": [
+      "phys",
+      "magic",
+      "fire"
+     ]
+    }
+   },
+   "party": [
+    {
+     "id": "hero",
+     "lv": 10,
+     "exp": 1100,
+     "hp": 77,
+     "mp": 52,
+     "poison": false,
+     "job": "priest",
+     "jobs": {
+      "sword": {
+       "jp": 55,
+       "sub": null
+      },
+      "mage": {
+       "jp": 90,
+       "sub": null
+      },
+      "priest": {
+       "jp": 0,
+       "sub": "smash"
+      }
+     },
+     "equip": {
+      "weapon": "w0",
+      "armor": "r1",
+      "acc": "c2"
+     }
+    },
+    {
+     "id": "bram",
+     "lv": 10,
+     "exp": 1100,
+     "hp": 102,
+     "mp": 22,
+     "poison": false,
+     "equip": {
+      "weapon": "b1",
+      "armor": "ba0",
+      "acc": null
+     }
+    }
+   ]
+  },
+  "code": "TRPG2.eyJ2IjoyLCJuYW1lIjoi44OG44K544OIIiwiZ29sZCI6NjEwLCJpdGVtcyI6eyJoZXJiIjoyLCJkcm9wIjowLCJhbnRpZG90ZSI6MCwiZW1iZXIiOjAsImJyb3RoIjowLCJmaXJlcG90IjowLCJpY2Vwb3QiOjB9LCJnZWFyIjp7InMxIjoxLCJtMSI6MSwiYTAiOjEsImIwIjoxfSwiZmxhZ3MiOnsicXVlc3QiOnRydWUsImdvbGVtIjp0cnVlLCJib3NzIjp0cnVlfSwiY2hlc3RzIjpbImZvcmVzdDoxLDEiLCJmb3Jlc3Q6MTUsMTEiLCJ0b3dlcjozLDgiXSwibWFwIjoidG93biIsIngiOjcsInkiOjUsImlubiI6InRvd24iLCJiYXR0bGVzIjo0MSwidGltZSI6MTkwMCwiZGV4Ijp7InB1cnUiOnsia2lsbHMiOjksImtub3duIjpbInBoeXMiLCJib2x0Il19LCJqZWxseSI6eyJraWxscyI6Miwia25vd24iOlsicGh5cyIsIm1hZ2ljIiwiZmlyZSJdfX0sInBhcnR5IjpbeyJpZCI6Imhlcm8iLCJsdiI6MTAsImV4cCI6MTEwMCwiaHAiOjc3LCJtcCI6NTIsInBvaXNvbiI6ZmFsc2UsImpvYiI6InByaWVzdCIsImpvYnMiOnsic3dvcmQiOnsianAiOjU1LCJzdWIiOm51bGx9LCJtYWdlIjp7ImpwIjo5MCwic3ViIjpudWxsfSwicHJpZXN0Ijp7ImpwIjowLCJzdWIiOiJzbWFzaCJ9fSwiZXF1aXAiOnsid2VhcG9uIjoidzAiLCJhcm1vciI6InIxIiwiYWNjIjoiYzIifX0seyJpZCI6ImJyYW0iLCJsdiI6MTAsImV4cCI6MTEwMCwiaHAiOjEwMiwibXAiOjIyLCJwb2lzb24iOmZhbHNlLCJlcXVpcCI6eyJ3ZWFwb24iOiJiMSIsImFybW9yIjoiYmEwIiwiYWNjIjpudWxsfX1dfQ.8271366e"
+ }
+]

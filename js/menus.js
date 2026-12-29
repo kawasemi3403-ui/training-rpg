@@ -9,7 +9,9 @@ import * as P from './party.js';
 import { affinityLabel } from './combat.js';
 import { exportCode, importCode, load, save } from './save.js';
 import { confirm, el, menu, say, toast } from './ui.js';
-import { sprite } from './sprites.js';
+import { foeSprite } from './sprites.js';
+import { playSe, setAudio } from './audio.js';
+import { settings } from './settings.js';
 
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
 // 能力の変化。変わらない項目は省く
@@ -22,8 +24,7 @@ const gearText = (id) => Object.entries(GEAR[id].stats).map(([k, v]) => `${STAT_
 
 export function saveNow(s, quiet = false) {
   const ok = save(s);
-  if (!ok) toast('セーブできませんでした。書き出しで保管してください。');
-  else if (!quiet) toast('セーブしました');
+  if (!ok) { toast('セーブできませんでした。書き出しで保管してください。'); playSe('bad'); } else if (!quiet) { toast('セーブしました'); playSe('save'); }
   return ok;
 }
 // 前の版から引き継いだときの案内
@@ -49,9 +50,9 @@ export async function inn(s, onChange) {
   const price = P.innPrice(s);
   const ok = await confirm('宿屋「ほしあかり」', `ひと晩 ${price}ルクスです。休んでいかれますか？\n所持金 ${s.gold}ルクス`, '泊まる', 'やめる');
   if (!ok) return;
-  if (!P.stayInn(s)) { await say('ルクスが 足りないようです。', '宿の主人'); return; }
+  if (!P.stayInn(s)) { await say({ text: 'ルクスが 足りないようです。', se: 'bad' }, '宿の主人'); return; }
   onChange();
-  await say('ぐっすり眠って、みんなの体力と魔力が\n全回復した。');
+  await say({ text: 'ぐっすり眠って、みんなの体力と魔力が\n全回復した。', se: 'rest' });
   saveNow(s);
 }
 
@@ -80,12 +81,13 @@ export async function gearShop(s, onChange) {
       if (!id) break;
       if (!await confirm(GEAR[id].name, `${GEAR[id].price}ルクスで 買いますか？\n${shopNote(s, id)}`, '買う', 'やめる')) continue;
       P.buyGear(s, id);
+      playSe('buy');
       onChange();
       if (s.party.every((m) => P.gearProblem(m, id))) { toast('持ち物に入れました'); continue; }
       const m = await pickMember(s, 'すぐに 装備しますか？', {
         always: true, problem: (k) => P.gearProblem(k, id), note: (k) => diffText(P.stats(k), P.statsWith(k, id)),
       });
-      if (m) { P.equip(s, m, id); onChange(); toast('装備しました'); }
+      if (m) { P.equip(s, m, id); onChange(); playSe('equip'); toast('装備しました'); }
     }
   }
 }
@@ -96,7 +98,7 @@ export async function itemShop(s, onChange) {
       label: `${it.name}　${it.price}ルクス`, note: `${it.desc}　所持 ${s.items[k]}`, value: k, disabled: s.gold < it.price || s.items[k] >= ITEM_MAX,
     })), { body: `所持金 ${s.gold}ルクス` });
     if (!id) return;
-    if (P.buyItem(s, id)) { onChange(); toast(`${ITEMS[id].name}を 買いました`); }
+    if (P.buyItem(s, id)) { onChange(); playSe('buy'); toast(`${ITEMS[id].name}を 買いました`); }
   }
 }
 
@@ -132,6 +134,7 @@ async function itemMenu(s, onChange) {
     const m = all ? null : await pickMember(s, `${ITEMS[id].name}を だれに？`, { problem: (k) => P.itemProblem(s, id, k), note: vitals });
     if (!all && !m) continue;
     toast(P.useItem(s, id, m).map((r) => r.text).join('\n'));
+    playSe(ITEMS[id].target === 'fallen' ? 'revive' : 'heal');
     onChange();
   }
 }
@@ -151,6 +154,7 @@ async function skillMenu(s, onChange) {
       const t = all ? null : await pickMember(s, `${SKILLS[id].name}を だれに？`, { problem: (k) => P.skillProblem(s, m, id, k), note: vitals });
       if (!all && !t) continue;
       toast(P.castSupport(s, m, id, t).map((r) => r.text).join('\n'));
+      playSe(SKILLS[id].type === 'revive' ? 'revive' : 'heal');
       onChange();
     }
     if (s.party.length === 1) return;
@@ -170,6 +174,7 @@ async function slotMenu(s, m, slot, onChange) {
   ], { body: `いま ${now ? `${GEAR[now].name}（${gearText(now)}）` : 'なし'}${own.length ? '' : '\n付け替えられる物は ありません。'}` });
   if (!id) return;
   if (id === 'off') P.unequip(s, m, slot); else P.equip(s, m, id);
+  playSe('equip');
   onChange();
 }
 async function equipMenu(s, onChange) {
@@ -183,7 +188,7 @@ async function equipMenu(s, onChange) {
         { label: 'おすすめ装備', note: '持っている物から 役割に合う物を選ぶ', value: 'best' },
       ], { body: `攻撃 ${st.atk}　防御 ${st.def}　魔力 ${st.mag}　素早さ ${st.spd}` });
       if (!slot) break;
-      if (slot === 'best') { toast(P.equipBest(s, m) ? '装備を 整えました' : 'いまの装備が いちばんです'); onChange(); } else await slotMenu(s, m, slot, onChange);
+      if (slot === 'best') { toast(P.equipBest(s, m) ? '装備を 整えました' : 'いまの装備が いちばんです'); playSe('equip'); onChange(); } else await slotMenu(s, m, slot, onChange);
     }
     if (s.party.length === 1) return;
   }
@@ -218,6 +223,7 @@ async function jobMenu(s, onChange) {
     ].join('\n');
     if (!await confirm(`${JOBS[job].name}に なりますか？`, body, '職業を変える', 'やめる')) continue;
     P.changeJob(s, job);
+    playSe('equip');
     onChange();
     toast(`${JOBS[job].name}に なりました`);
     const trial = structuredClone(s);
@@ -232,7 +238,7 @@ async function jobMenu(s, onChange) {
 // ---- 図鑑 ----
 function dexBody(s, id) {
   const { known, kills } = s.dex[id];
-  const art = sprite(id);
+  const art = foeSprite(id);
   const c = el('canvas', { className: 'pixel dex-art', width: art.width, height: art.height });
   c.getContext('2d').drawImage(art, 0, 0);
   const row = (k, name, status) => {
@@ -301,6 +307,20 @@ export async function importMenu() {
   }
 }
 
+// ---- 設定 ----
+// 音の設定は端末ごとに保存し、セーブデータには含めない
+export async function soundMenu() {
+  for (;;) {
+    const row = (key, name) => ({ label: `${name}　${settings[key] ? 'ON' : 'OFF'}`, note: settings[key] ? 'タップで 消す' : 'タップで 鳴らす', value: key });
+    const key = await menu('音の設定', [row('music', '音楽'), row('se', '効果音')], {
+      body: '音が出ないときは、iPhoneの音量と\n消音モードも 確かめてください。',
+    });
+    if (!key) return;
+    setAudio(key, !settings[key]);
+    if (key === 'se') playSe('ok');
+  }
+}
+
 // {load: 状態} か {title: true} を返すと、呼び出し側が画面を切り替える
 export async function mainMenu(s, onChange) {
   for (;;) {
@@ -308,7 +328,7 @@ export async function mainMenu(s, onChange) {
       { label: '強さ', value: 'status' }, { label: '道具', value: 'item' },
       { label: '特技', value: 'skill' }, { label: '装備', value: 'equip' },
       { label: '職業', value: 'job' }, { label: '敵の図鑑', value: 'dex' },
-      { label: 'セーブ', value: 'save' },
+      { label: 'セーブ', value: 'save' }, { label: '音の設定', value: 'sound' },
       { label: 'セーブの書き出し', value: 'export' }, { label: 'セーブの読み込み', value: 'import' },
       { label: 'タイトルへ', value: 'title' },
     ], { back: 'とじる' });
@@ -320,6 +340,7 @@ export async function mainMenu(s, onChange) {
     if (pick === 'job') await jobMenu(s, onChange);
     if (pick === 'dex') await dexMenu(s);
     if (pick === 'save') saveNow(s);
+    if (pick === 'sound') await soundMenu();
     if (pick === 'export') await exportMenu(s);
     if (pick === 'import') { const state = await importMenu(); if (state) return { load: state }; }
     if (pick === 'title' && await confirm('タイトルへ', 'セーブしていない進み具合は 失われます。', 'タイトルへもどる', 'やめる')) return { title: true };

@@ -6,6 +6,7 @@ import * as P from '../js/party.js';
 export const mid = () => 0.5;
 export const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 export const oldSaves = JSON.parse(readFileSync(new URL('./fixtures/v1-saves.json', import.meta.url), 'utf8'));
+export const stage1Saves = JSON.parse(readFileSync(new URL('./fixtures/v2-saves.json', import.meta.url), 'utf8'));
 
 // 依頼を受けてブラムが加わった状態。hero は主人公だけへの変更
 export function makeState({ job = 'sword', exp = 0, quest = true, name = 'テスト', hero = {}, ...patch } = {}) {
