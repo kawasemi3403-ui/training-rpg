@@ -4,9 +4,10 @@ import * as P from './party.js';
 import { load } from './save.js';
 import { isValidName } from './check.js';
 import { currentState, enterField } from './field.js';
-import { importMenu, oldNews, saveNow } from './menus.js';
+import { importMenu, oldNews, saveNow, soundMenu } from './menus.js';
 import { $, confirm, el, isOverlayOpen, say, showScreen } from './ui.js';
-import { heroSprite, paint } from './sprites.js';
+import { jobSprite, vistaSprite } from './sprites.js';
+import { initAudio, playMusic } from './audio.js';
 
 const hooks = { title: showTitle, ending: showEnding };
 let job = 'sword';
@@ -20,6 +21,7 @@ function showTitle() {
     corrupt: 'セーブデータを読み取れませんでした。保管した文字列があれば読み込めます。',
     unavailable: 'この環境ではセーブできません。プライベートブラウズを解除してください。',
   }[status];
+  playMusic('title');
   showScreen('title');
 }
 
@@ -62,19 +64,21 @@ function showEnding(s) {
   const min = Math.floor(s.time / 60);
   const rows = [['旅人', `${s.name}（${P.roleName(P.heroOf(s))}）`], ['レベル', P.heroOf(s).lv], ['勝った戦い', `${s.battles}回`], ['旅の時間', `${min}分${s.time % 60}秒`]];
   $('ending-stats').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
+  playMusic('ending');
   showScreen('ending');
 }
 
 for (const id of START_JOBS) {
   const j = JOBS[id];
-  const c = el('canvas', { className: 'pixel', width: 16, height: 16 });
-  c.getContext('2d').drawImage(heroSprite(id), 0, 0);
+  const art = jobSprite(id);
+  const c = el('canvas', { className: 'pixel', width: art.width, height: art.height });
+  c.getContext('2d').drawImage(art, 0, 0);
   const b = el('button', { type: 'button' }, c, el('span', {}, j.name, el('small', { textContent: j.desc })));
   b.dataset.job = id;
   b.addEventListener('click', () => selectJob(id));
   $('job-list').append(b);
 }
-for (const id of ['title-art', 'ending-art']) paint($(id).getContext('2d'), 'lantern', 0, 0, 4);
+for (const [id, lit] of [['title-art', false], ['ending-art', true]]) $(id).getContext('2d').drawImage(vistaSprite(lit), 0, 0);
 
 $('btn-new').addEventListener('click', newGame);
 $('btn-continue').addEventListener('click', () => {
@@ -87,6 +91,7 @@ $('btn-title-import').addEventListener('click', async () => {
   const state = await importMenu();
   if (state) enterField(state, hooks);
 });
+$('btn-sound').addEventListener('click', soundMenu);
 $('btn-start').addEventListener('click', start);
 $('btn-create-back').addEventListener('click', showTitle);
 $('btn-ending').addEventListener('click', showTitle);
@@ -96,4 +101,5 @@ setInterval(() => {
   if (s && !document.hidden) s.time++;
 }, 1000);
 
+initAudio();
 showTitle();

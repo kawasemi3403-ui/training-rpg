@@ -90,7 +90,8 @@ export function nextActor(s, b, rng) {
   return null;
 }
 
-// 表示用の経過。その時点の全員の状態を一緒に記録する
+// 表示用の経過。その時点の全員の状態を一緒に記録する。
+// fx: 動き / el: 属性 / crit: 会心 / revive: 復活 / se: 効果音の指定（どれも演出だけに使う）
 function recorder(s, b) {
   const events = [];
   const log = (text, extra = {}) => events.push({
@@ -130,18 +131,18 @@ export function act(s, b, i, action, rng) {
   if (guard.taunt > 0) guard.taunt--;
   const st = stats(m);
 
-  const damage = (f, raw, type) => {
+  const damage = (f, raw, type, crit = false) => {
     const mult = affinity(f.id, type.kind, type.el);
     const n = finalDamage(raw, mult);
     const tag = affinityLabel(mult);
     learn(s, f.id, [type.kind, type.el]);
     f.hp = Math.max(0, f.hp - n);
     log(n ? `${f.name}に ${n} のダメージ！${tag && `（${tag}）`}` : `${f.name}には 効かない！`,
-      { fx: type.kind === 'magic' ? 'magic' : 'hit', side: 'foe', i: b.foes.indexOf(f), n, tag });
+      { fx: type.kind === 'magic' ? 'magic' : 'hit', side: 'foe', i: b.foes.indexOf(f), n, tag, el: type.el, crit });
     if (f.hp <= 0) log(`${f.name}を しずめた！`, { fx: 'defeat', side: 'foe', i: b.foes.indexOf(f) });
   };
   const strike = (f, rate, type) => {
-    if (rng() < CRIT_RATE) { log('渾身の一撃！'); damage(f, vary(st.atk * rate * 1.5, rng), type); }
+    if (rng() < CRIT_RATE) { log('渾身の一撃！'); damage(f, vary(st.atk * rate * 1.5, rng), type, true); }
     else damage(f, vary(physBase(st.atk * rate, f.def), rng), type);
   };
   const afflict = (f, [key, chance]) => {
@@ -150,25 +151,25 @@ export function act(s, b, i, action, rng) {
     learn(s, f.id, [key]);
     if (mult === 0) { log(`${f.name}に ${STATUSES[key]}は 効かない。`); return; }
     if ((key === 'poison' && f.poison) || (key === 'crush' && f.crushed) || rng() >= chance * mult) return;
-    if (key === 'poison') { f.poison = true; log(`${f.name}は 毒に おかされた！`); }
-    if (key === 'freeze') { f.frozen = true; log(`${f.name}は 動きを 止められた！`); }
-    if (key === 'crush') { f.crushed = true; f.def = Math.floor(f.def / 2); log(`${f.name}の 守りが 下がった！`); }
+    if (key === 'poison') { f.poison = true; log(`${f.name}は 毒に おかされた！`, { se: 'poison' }); }
+    if (key === 'freeze') { f.frozen = true; log(`${f.name}は 動きを 止められた！`, { se: 'ice' }); }
+    if (key === 'crush') { f.crushed = true; f.def = Math.floor(f.def / 2); log(`${f.name}の 守りが 下がった！`, { se: 'crit' }); }
   };
   const foesFor = (target) => (target === 'enemies' ? livingFoes(b) : [pickTarget(b.foes, action.target)]);
-  const support = (results) => {
-    for (const r of results) log(r.text, { fx: 'heal', side: 'ally', i: s.party.indexOf(r.m), n: r.n });
+  const support = (results, revive) => {
+    for (const r of results) log(r.text, { fx: 'heal', side: 'ally', i: s.party.indexOf(r.m), n: r.n, revive });
   };
 
   if (action.type === 'attack') {
     log(`${name}の 攻撃！`, { fx: 'act', side: 'ally', i });
     strike(pickTarget(b.foes, action.target), 1, attackType(m, action));
   } else if (action.type === 'run') {
-    if (b.boss) log('すきがない！ 逃げられない！');
+    if (b.boss) log('すきがない！ 逃げられない！', { se: 'bad' });
     else {
-      log(`${name}たちは 逃げだした！`);
+      log(`${name}たちは 逃げだした！`, { se: 'run' });
       if (rng() < 0.6 + 0.2 * b.runTries) { b.result = 'run'; log('うまく 逃げきった。'); return { events }; }
       b.runTries++;
-      log('しかし まわりこまれた！');
+      log('しかし まわりこまれた！', { se: 'bad' });
     }
   } else if (action.type === 'item') {
     const it = ITEMS[action.id];
@@ -176,21 +177,21 @@ export function act(s, b, i, action, rng) {
     if (it.damage) {
       s.items[action.id]--;
       for (const f of foesFor(it.target)) damage(f, vary(it.damage, rng), it);
-    } else support(useItem(s, action.id, s.party[action.target]));
+    } else support(useItem(s, action.id, s.party[action.target]), it.target === 'fallen');
   } else {
     const sk = SKILLS[action.id];
-    log(`${name}は ${sk.type === 'guard' ? '身がまえた。' : `${sk.name}を 使った！`}`, { fx: 'act', side: 'ally', i });
-    if (['heal', 'cure', 'revive'].includes(sk.type)) support(castSupport(s, m, action.id, s.party[action.target]));
+    log(`${name}は ${sk.type === 'guard' ? '身がまえた。' : `${sk.name}を 使った！`}`, { fx: 'act', side: 'ally', i, se: sk.type === 'guard' ? 'guard' : undefined });
+    if (['heal', 'cure', 'revive'].includes(sk.type)) support(castSupport(s, m, action.id, s.party[action.target]), sk.type === 'revive');
     else {
       m.mp -= sk.mp;
       if (sk.type === 'guard') guard.brace = true;
       if (sk.type === 'wall') { b.wall = sk.turns; log('やわらかな光が みんなを包む。', { fx: 'heal', side: 'ally', i }); }
-      if (sk.type === 'cover') { guard.cover = action.target; log(`${name}は ${nameOf(s, s.party[action.target])}の 前に立った。`); }
-      if (sk.type === 'taunt') { guard.brace = true; guard.taunt = sk.turns; log('敵の目が 引きつけられた！'); }
+      if (sk.type === 'cover') { guard.cover = action.target; log(`${name}は ${nameOf(s, s.party[action.target])}の 前に立った。`, { se: 'guard' }); }
+      if (sk.type === 'taunt') { guard.brace = true; guard.taunt = sk.turns; log('敵の目が 引きつけられた！', { se: 'guard' }); }
       if (sk.type === 'scan') {
         const f = pickTarget(b.foes, action.target);
         learn(s, f.id, [...Object.keys(KINDS), ...Object.keys(ELEMENTS), ...Object.keys(STATUSES)]);
-        log(`${f.name}　HP ${f.hp}/${f.maxHp}`);
+        log(`${f.name}　HP ${f.hp}/${f.maxHp}`, { se: 'light' });
         log(describeAffinity(f.id));
       }
       if (sk.type === 'phys' || sk.type === 'magic') {
@@ -210,7 +211,7 @@ export function act(s, b, i, action, rng) {
   else if (m.poison && m.hp > 1) {
     const n = Math.min(m.hp - 1, Math.max(1, Math.floor(st.maxHp / 14)));
     m.hp -= n;
-    log(`${name}は 毒で ${n} のダメージ。`, { fx: 'hurt', side: 'ally', i, n });
+    log(`${name}は 毒で ${n} のダメージ。`, { fx: 'hurt', side: 'ally', i, n, se: 'poison' });
   }
   return { events };
 }
@@ -233,14 +234,14 @@ export function foeAct(s, b, i, rng) {
   const { events, log } = recorder(s, b);
   f.turn++;
 
-  const hurt = (m, n) => {
+  const hurt = (m, n, el) => {
     const at = s.party.indexOf(m);
     let dmg = n;
     if (b.guards[at].brace) dmg *= 0.5;
     if (b.wall > 0) dmg *= 0.6;
     dmg = Math.max(1, Math.round(dmg));
     m.hp = Math.max(0, m.hp - dmg);
-    log(`${nameOf(s, m)}は ${dmg} のダメージを 受けた！`, { fx: 'hurt', side: 'ally', i: at, n: dmg });
+    log(`${nameOf(s, m)}は ${dmg} のダメージを 受けた！`, { fx: 'hurt', side: 'ally', i: at, n: dmg, el });
     if (m.hp <= 0) {
       m.poison = false;
       Object.assign(b.guards[at], { brace: false, cover: null, taunt: 0 });
@@ -254,7 +255,7 @@ export function foeAct(s, b, i, rng) {
     const bait = living.find((m) => b.guards[s.party.indexOf(m)].taunt > 0);
     let m = bait ?? living[Math.min(living.length - 1, Math.floor(rng() * living.length))];
     const shield = living.find((k) => k !== m && b.guards[s.party.indexOf(k)].cover === s.party.indexOf(m));
-    if (shield) { log(`${nameOf(s, shield)}が かばった！`); m = shield; b.guards[s.party.indexOf(m)].covered = true; }
+    if (shield) { log(`${nameOf(s, shield)}が かばった！`, { se: 'guard' }); m = shield; b.guards[s.party.indexOf(m)].covered = true; }
     return m;
   };
   const phys = (rate = 1, m = aim()) => {
@@ -263,8 +264,8 @@ export function foeAct(s, b, i, rng) {
     g.covered = false;
     return hurt(m, vary(physBase(f.atk * rate, stats(m).def), rng) * cut);
   };
-  const magic = (m, rate) => hurt(m, vary(f.mag * rate, rng));
-  const charge = (text) => { f.charging = true; log(text); log('大きな攻撃が 来そうだ……！'); };
+  const magic = (m, rate, el) => hurt(m, vary(f.mag * rate, rng), el);
+  const charge = (text) => { f.charging = true; log(text, { se: 'charge' }); log('大きな攻撃が 来そうだ……！'); };
 
   const turn = () => {
     if (f.frozen) { f.frozen = false; log(`${f.name}は 動けない！`); return; }
@@ -286,20 +287,20 @@ export function foeAct(s, b, i, rng) {
     if (ai === 'nox') {
       if (!f.enraged && f.hp <= f.maxHp / 2) {
         f.enraged = true;
-        log(`${f.name}の 霧が 濃くなった！ 動きが 激しくなる！`);
+        log(`${f.name}の 霧が 濃くなった！ 動きが 激しくなる！`, { se: 'dark' });
         return;
       }
       if (f.turn % (f.enraged ? 3 : 4) === 2) { charge(`${f.name}は 霧を 吸いこみはじめた。`); return; }
       const r = rng();
       if (r < 0.35) {
         log(`${f.name}は 冷たい霧を はいた！`, { fx: 'act', side: 'foe', i });
-        for (const m of alive(s.party)) magic(m, 0.9);
+        for (const m of alive(s.party)) magic(m, 0.9, 'dark');
         return;
       }
       if (f.enraged && r < 0.5) {
         log(`${f.name}は 生気を 吸いとる！`, { fx: 'act', side: 'foe', i });
         f.hp = Math.min(f.maxHp, f.hp + phys(0.9));
-        log(`${f.name}の 傷が ふさがった。`);
+        log(`${f.name}の 傷が ふさがった。`, { se: 'heal' });
         return;
       }
     }
@@ -313,12 +314,12 @@ export function foeAct(s, b, i, rng) {
       log(`${f.name}は 胞子を まきちらした！`, { fx: 'act', side: 'foe', i });
       const m = aim();
       phys(0.7, m);
-      if (m.hp > 0 && !m.poison) { m.poison = true; log(`${nameOf(s, m)}は 毒に おかされた！`); }
+      if (m.hp > 0 && !m.poison) { m.poison = true; log(`${nameOf(s, m)}は 毒に おかされた！`, { se: 'poison' }); }
       return;
     }
     if ((ai === 'chill' || ai === 'flame') && rng() < 0.45) {
       log(`${f.name}は ${ai === 'chill' ? '冷たい雫を とばした！' : '火の粉を あびせた！'}`, { fx: 'act', side: 'foe', i });
-      magic(aim(), 0.9);
+      magic(aim(), 0.9, ai === 'chill' ? 'ice' : 'fire');
       return;
     }
     log(`${f.name}の 攻撃！`, { fx: 'act', side: 'foe', i });
@@ -330,7 +331,7 @@ export function foeAct(s, b, i, rng) {
   else if (f.poison) {
     const n = Math.max(1, Math.floor(f.maxHp * (ENEMIES[f.id].boss ? 0.02 : 0.1)));
     f.hp = Math.max(0, f.hp - n);
-    log(`${f.name}は 毒で ${n} のダメージ。`, { fx: 'magic', side: 'foe', i, n });
+    log(`${f.name}は 毒で ${n} のダメージ。`, { fx: 'magic', side: 'foe', i, n, se: 'poison' });
     if (f.hp <= 0) log(`${f.name}を しずめた！`, { fx: 'defeat', side: 'foe', i });
     if (!livingFoes(b).length) b.result = 'win';
   }

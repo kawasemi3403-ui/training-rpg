@@ -1,5 +1,6 @@
 // 画面切り替え、会話、選択メニューなどの共通部品。
 import { nameOf, stats } from './party.js';
+import { playSe } from './audio.js';
 
 export const $ = (id) => document.getElementById(id);
 export const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -22,9 +23,11 @@ export function toast(text) {
   toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 1800);
 }
 
-// 会話。タップするたびに次へ進む
+// 会話。タップするたびに次へ進む。{text, se} なら表示と同時に効果音を鳴らす
 export async function say(lines, speaker = '') {
-  for (const line of [lines].flat()) {
+  for (const item of [lines].flat()) {
+    const { text: line, se } = typeof item === 'string' ? { text: item } : item;
+    if (se) playSe(se);
     await new Promise((resolve) => {
       const box = el('div', { className: 'message' });
       if (speaker) box.append(el('b', { textContent: speaker }));
@@ -33,7 +36,7 @@ export async function say(lines, speaker = '') {
       const opened = performance.now();
       shade.addEventListener('click', () => {
         if (performance.now() - opened < 120) return; // 連打での読み飛ばしを防ぐ
-        shade.remove(); resolve();
+        playSe('next'); shade.remove(); resolve();
       });
       $('overlay').append(shade);
     });

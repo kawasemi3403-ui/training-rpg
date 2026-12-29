@@ -8,7 +8,11 @@ import { CHESTS, ITEMS } from '../js/data/items.js';
 import { ENEMIES } from '../js/data/enemies.js';
 import { FOE_MAX, affinity } from '../js/combat.js';
 import { MAPS, chestId, isExit, isWalkable, tileAt } from '../js/maps.js';
-import { SPRITE_NAMES, colorOf, grid } from '../js/sprites.js';
+import { FOE_NAMES, foe } from '../js/sprites/foes.js';
+import { LOOKS, POSES, battler, walker } from '../js/sprites/heroes.js';
+import { ground, object } from '../js/sprites/tiles.js';
+import { backdrop, vista } from '../js/sprites/scenes.js';
+import { EFFECT_NAMES, FRAMES, effectFrame } from '../js/sprites/effects.js';
 
 // 物理無効の敵を出してよいマップ。魔法役の仲間（段階3のユズリ）が加わった後の場所を足していく
 const MAGE_JOINED = [];
@@ -94,15 +98,31 @@ test('マップの形・出入口・到達できる場所が正しい', () => {
   assert.deepEqual([...found].sort(), Object.keys(CHESTS).sort());
 });
 
-test('ドット絵は長方形で、未定義の色がなく、全部の敵にある', () => {
-  for (const name of SPRITE_NAMES) {
-    const g = grid(name);
-    const w = name === 'nox' ? 24 : 16;
-    assert.equal(g.length, w, name);
-    for (const row of g) {
-      assert.equal(row.length, w, `${name} ${row.join('')}`);
-      for (const ch of row) if (ch !== '.') assert.ok(colorOf(name, ch), `${name} ${ch}`);
-    }
+// 塗られたドットの数。色の書き方も確かめる
+const painted = (p, name) => {
+  assert.equal(p.data.length, p.w * p.h, name);
+  for (const c of p.data) assert.ok(c === null || /^#[0-9a-f]{6}$/.test(c), `${name} の色 ${c}`);
+  return p.data.filter(Boolean).length;
+};
+test('全職業・仲間に4つの姿と歩く姿があり、互いに違う', () => {
+  for (const { look } of [...Object.values(JOBS), ...Object.values(COMPANIONS)]) {
+    assert.ok(LOOKS[look], look);
+    const seen = POSES.map((pose) => { const p = battler(look, pose); assert.ok(painted(p, look) > 150, `${look} ${pose}`); return p.data.join(); });
+    assert.deepEqual(POSES, ['idle', 'attack', 'hurt', 'down']);
+    assert.equal(new Set(seen).size, POSES.length, look);
+    for (const dir of ['up', 'down', 'left', 'right']) for (const f of [0, 1]) assert.ok(painted(walker(look, dir, f), look) > 100);
   }
-  for (const id of Object.keys(ENEMIES)) assert.ok(SPRITE_NAMES.includes(id), id);
+});
+test('全部の敵・地形・背景・攻撃の光に絵がある', () => {
+  assert.deepEqual([...FOE_NAMES].sort(), Object.keys(ENEMIES).sort());
+  for (const id of FOE_NAMES) assert.ok(painted(foe(id), id) > 300, id);
+  for (const [id, map] of Object.entries(MAPS)) {
+    for (const ch of new Set(map.rows.join(''))) {
+      assert.equal(painted(ground('~=,'.includes(ch) ? ch : '.', map.floor, !!map.dark, 0), ch), 256, `${id} ${ch}`);
+      if (!'.,_~='.includes(ch)) assert.ok(painted(object(ch, { dark: !!map.dark }, 0), ch) > 5, `${id} ${ch}`);
+    }
+    if (map.foes) assert.equal(painted(backdrop(id), id), 200 * 220, `${id} の背景`);
+  }
+  for (const lit of [true, false]) assert.equal(painted(vista(lit), 'vista'), 180 * 320);
+  for (const name of [...EFFECT_NAMES, ...Object.keys(ELEMENTS)]) for (let f = 0; f < FRAMES; f++) assert.ok(painted(effectFrame(name, f), name), `${name} ${f}`);
 });

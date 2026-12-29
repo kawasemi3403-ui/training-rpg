@@ -6,17 +6,18 @@ import { SKILLS } from './data/skills.js';
 import * as C from './combat.js';
 import * as P from './party.js';
 import { $, drawParty, el, menu, say, showScreen } from './ui.js';
-import { memberSprite, sprite } from './sprites.js';
+import { backdropSprite, battleSprite, effectSprite, foeSprite } from './sprites.js';
+import { FRAMES } from './sprites/effects.js';
+import { playMusic, playSe } from './audio.js';
+import { setSetting, settings } from './settings.js';
 
 const LINE_MS = 520;
 const FAST_MS = 230;
-const SETTINGS_KEY = 'training-rpg:settings';
 const rng = () => Math.random();
 let skip = null;     // 表示待ちを終わらせる
 let onCommand = null; // コマンド待ちのときだけ入る
 let auto = false;
-let fast = false;
-try { fast = JSON.parse(localStorage.getItem(SETTINGS_KEY))?.fast === true; } catch { /* 既定の速さで続ける */ }
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 function print(text) {
   const log = $('battle-log');
@@ -26,7 +27,7 @@ function print(text) {
 // メッセージ欄をタップすると次の行へ早送りする
 function pause() {
   return new Promise((resolve) => {
-    const t = setTimeout(done, fast ? FAST_MS : LINE_MS);
+    const t = setTimeout(done, settings.fast ? FAST_MS : LINE_MS);
     function done() { clearTimeout(t); skip = null; resolve(); }
     skip = done;
   });
@@ -40,15 +41,14 @@ function setCommands(on) {
 function showOptions() {
   button('auto').setAttribute('aria-pressed', String(auto));
   button('auto').textContent = auto ? 'おまかせ中' : 'おまかせ';
-  button('speed').setAttribute('aria-pressed', String(fast));
-  button('speed').textContent = fast ? 'はやさ 高速' : 'はやさ 標準';
+  button('speed').setAttribute('aria-pressed', String(settings.fast));
+  button('speed').textContent = settings.fast ? 'はやさ 高速' : 'はやさ 標準';
 }
 $('commands').addEventListener('click', (e) => {
   const cmd = e.target.closest('button')?.dataset.cmd;
   if (!cmd) return;
   if (cmd === 'speed') {
-    fast = !fast;
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ fast })); } catch { /* この場だけ切り替える */ }
+    setSetting('fast', !settings.fast);
     showOptions();
   } else if (cmd === 'auto') {
     auto = !auto;
@@ -63,21 +63,37 @@ const waitCommand = () => new Promise((resolve) => {
 // ---- 表示 ----
 const unitOf = (side, i) => $(side === 'foe' ? 'foes' : 'allies').children[i];
 
+// 味方の姿。attack と hurt は少しの間だけ見せて、元の姿へ戻す
+function setPose(node, pose, ms = 0) {
+  clearTimeout(node.poseTimer);
+  if (node.dataset.pose !== pose) {
+    node.dataset.pose = pose;
+    const ctx = node.querySelector('.art').getContext('2d');
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.drawImage(battleSprite(node.member, pose), 0, 0);
+  }
+  if (ms) node.poseTimer = setTimeout(() => setPose(node, node.classList.contains('down') ? 'down' : 'idle'), ms);
+}
+
 function setup(s, b) {
+  $('backdrop').getContext('2d').drawImage(backdropSprite(s.map), 0, 0);
   const box = $('foes');
   box.dataset.n = b.foes.length;
   box.toggleAttribute('data-big', b.foes.some((f) => ENEMIES[f.id].big));
   box.replaceChildren(...b.foes.map((f) => {
-    const art = sprite(f.id);
-    const c = el('canvas', { className: 'pixel', width: art.width, height: art.height });
+    const art = foeSprite(f.id);
+    const c = el('canvas', { className: 'pixel art', width: art.width, height: art.height });
     c.getContext('2d').drawImage(art, 0, 0);
     return el('button', { type: 'button', className: 'unit foe', disabled: true }, c,
       el('span', { className: 'label', textContent: f.name }), el('span', { className: 'bar' }, el('i')), el('span', { className: 'hint' }));
   }));
+  $('allies').dataset.n = s.party.length;
   $('allies').replaceChildren(...s.party.map((m) => {
-    const c = el('canvas', { className: 'pixel', width: 16, height: 16 });
-    c.getContext('2d').drawImage(memberSprite(m, 'left'), 0, 0);
+    const art = battleSprite(m, 'idle');
+    const c = el('canvas', { className: 'pixel art', width: art.width, height: art.height });
     const node = el('button', { type: 'button', className: 'unit member', disabled: true }, c, el('span', { className: 'hint' }));
+    node.member = m;
+    setPose(node, 'idle');
     node.setAttribute('aria-label', P.nameOf(s, m));
     return node;
   }));
@@ -87,8 +103,10 @@ const snapshot = (s, b) => ({ party: s.party, foes: b.foes });
 function show(s, b, v, active = -1) {
   drawParty($('battle-status'), s, v.party, active);
   v.party.forEach((m, i) => {
-    unitOf('ally', i).classList.toggle('down', m.hp <= 0);
-    unitOf('ally', i).classList.toggle('on', i === active);
+    const node = unitOf('ally', i);
+    node.classList.toggle('down', m.hp <= 0);
+    node.classList.toggle('on', i === active);
+    setPose(node, m.hp <= 0 ? 'down' : 'idle');
   });
   v.foes.forEach((f, i) => {
     const node = unitOf('foe', i);
@@ -98,9 +116,38 @@ function show(s, b, v, active = -1) {
   });
 }
 
-function effect({ fx, side, i, n, tag }) {
+// 光の絵を対象に重ねる
+function flash(node, name) {
+  const c = el('canvas', { className: 'pixel flash', width: 48, height: 48 });
+  node.append(c);
+  const ctx = c.getContext('2d');
+  const frames = calm.matches ? [2] : Array.from({ length: FRAMES }, (_, f) => f);
+  const next = () => {
+    if (!frames.length) { c.remove(); return; }
+    ctx.clearRect(0, 0, 48, 48);
+    ctx.drawImage(effectSprite(name, frames.shift()), 0, 0);
+    setTimeout(next, calm.matches ? 180 : 60);
+  };
+  next();
+}
+// 出来事に合う光と効果音の名前
+function look({ fx, el: element, crit, n, revive, se }) {
+  const hit = n === 0 ? 'immune' : fx === 'magic' ? element ?? 'magic' : crit ? 'crit' : 'hit';
+  const art = { hit, magic: hit, hurt: element ?? 'hurt', heal: 'heal' }[fx];
+  return { art, sound: se ?? { hit, magic: hit, hurt: element ?? 'hurt', heal: revive ? 'revive' : 'heal', fall: 'down', defeat: 'defeat' }[fx] };
+}
+function effect(ev) {
+  const { fx, side, i, n, tag } = ev;
+  const { art, sound } = look(ev);
+  if (sound) playSe(sound);
+  if (tag === '弱点！') playSe('weak');
   if (!fx) return;
   const node = unitOf(side, i);
+  if (art) flash(node, art);
+  if (side === 'ally') {
+    if (fx === 'act') setPose(node, 'attack', settings.fast ? 200 : 420);
+    if (fx === 'hurt') setPose(node, 'hurt', settings.fast ? 200 : 380);
+  }
   for (const c of [...node.classList]) if (c.startsWith('fx-')) node.classList.remove(c);
   void node.offsetWidth; // 同じ演出を続けて再生できるようにする
   node.classList.add(`fx-${fx}`);
@@ -205,13 +252,14 @@ async function chooseAction(s, b, i) {
   }
 }
 
+const battleSong = (b) => (b.foes.some((f) => f.id === 'nox') ? 'lastboss' : b.boss ? 'boss' : 'battle');
+
 // 'win' / 'lose' / 'run' を返す
 export async function runBattle(s, foeIds) {
   const b = C.createBattle(s, foeIds);
   if (b.boss) auto = false; // 強敵では、選ばないまま進まないようにする
   setup(s, b);
   showOptions();
-  $('stage').className = s.map;
   $('battle-log').replaceChildren();
   $('battle-log').onclick = () => skip?.();
   $('commands').hidden = false;
@@ -219,6 +267,8 @@ export async function runBattle(s, foeIds) {
   show(s, b, snapshot(s, b));
   setCommands(false);
   showScreen('battle');
+  playSe('encounter');
+  playMusic(battleSong(b));
   print(b.foes.length > 1 ? '敵の群れが あらわれた！' : `${b.foes[0].name}が あらわれた！`);
   await pause();
 
@@ -234,20 +284,22 @@ export async function runBattle(s, foeIds) {
   }
 
   if (b.result === 'win') {
+    playMusic('victory');
     const r = C.claimVictory(s, b);
     const lines = [];
     if (r.exp || r.gold) lines.push(`経験値 ${r.exp} と\n${r.gold}ルクスを 手に入れた。`);
     for (const up of r.ups) {
       const { diff } = up;
       const learned = up.skills.map((id) => `\n特技「${SKILLS[id].name}」を 覚えた！`).join('');
-      lines.push(`${up.name}は レベル ${up.lv} に なった！\nHP+${diff.maxHp}　MP+${diff.maxMp}　攻撃+${diff.atk}\n防御+${diff.def}　魔力+${diff.mag}　素早さ+${diff.spd}${learned}`);
+      lines.push({ se: 'levelup', text: `${up.name}は レベル ${up.lv} に なった！\nHP+${diff.maxHp}　MP+${diff.maxMp}　攻撃+${diff.atk}\n防御+${diff.def}　魔力+${diff.mag}　素早さ+${diff.spd}${learned}` });
     }
     for (const up of r.jobUps) {
-      lines.push(`${JOBS[up.job].name}の 職業レベルが ${up.lv} に なった！${up.skills.map((id) => `\n特技「${SKILLS[id].name}」を 覚えた！\n${SKILLS[id].desc}。`).join('')}`);
+      lines.push({ se: 'levelup', text: `${JOBS[up.job].name}の 職業レベルが ${up.lv} に なった！${up.skills.map((id) => `\n特技「${SKILLS[id].name}」を 覚えた！\n${SKILLS[id].desc}。`).join('')}` });
     }
     drawParty($('battle-status'), s);
     await say(lines);
   } else if (b.result === 'lose') {
+    playMusic('gameover');
     await say(['目の前が 霧に とざされていく……', '気がつくと、宿屋の前に いた。\n持っていたルクスは 半分に なっていた。']);
   }
   return b.result;

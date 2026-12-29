@@ -4,7 +4,7 @@ import test from 'node:test';
 import * as P from '../js/party.js';
 import { OLD_SAVE_KEY, SAVE_KEY, exportCode, importCode, load, save, validate } from '../js/save.js';
 import { migrateV1 } from '../js/migrate.js';
-import { makeState, master, oldSaves } from './helpers.mjs';
+import { makeState, master, oldSaves, stage1Saves } from './helpers.mjs';
 
 const memory = (init = {}) => {
   const m = new Map(Object.entries(init));
@@ -132,5 +132,18 @@ test('壊れたセーブ文字列を拒否する', () => {
   const code = exportCode(makeState());
   for (const x of ['', '   ', 'こんにちは', code + code, code.replace('TRPG2', 'TRPG1'), code.replace('TRPG2', 'TRPG3'), 'A'.repeat(40000), null]) {
     assert.ok(importCode(x).error);
+  }
+});
+
+test('段階1の版で作ったセーブと文字列を、変換せずそのまま読める', () => {
+  assert.equal(stage1Saves.length, 12);
+  for (const { job, stage, save: old, code } of stage1Saves) {
+    const raw = JSON.stringify(old);
+    const st = memory({ [SAVE_KEY]: raw });
+    assert.deepEqual(load(st), { status: 'ok', state: old }, `${job} ${stage}`);
+    assert.deepEqual(importCode(code), { state: old });
+    assert.equal(exportCode(old), code, '書き出しの形式も変わらない');
+    assert.ok(save(load(st).state, st));
+    assert.equal(st.getItem(SAVE_KEY), raw, '保存し直しても同じ');
   }
 });
