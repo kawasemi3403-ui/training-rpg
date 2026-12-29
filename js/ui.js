@@ -1,5 +1,5 @@
 // 画面切り替え、会話、選択メニューなどの共通部品。
-import { stats } from './rules.js';
+import { nameOf, stats } from './party.js';
 
 export const $ = (id) => document.getElementById(id);
 export const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -71,17 +71,17 @@ export function menu(title, options, { body = '', back = 'もどる', top = fals
 export const confirm = async (title, body, yes = 'はい', no = 'いいえ') =>
   (await menu(title, [{ label: yes, value: true }], { body, back: no })) === true;
 
-// 名前・Lv・HP・MP・お金の表示。v で戦闘中の途中経過を上書きできる
-export function drawStatus(node, s, v = s) {
-  const st = stats(s);
-  const cell = (label, value, cls = '') => {
-    const d = el('div', { className: cls }, el('span', { textContent: label }), el('span', { textContent: value }));
-    return d;
-  };
-  node.replaceChildren(
-    cell(s.name, `Lv ${s.lv}`),
-    cell('HP', `${v.hp}/${st.maxHp}`, v.hp <= st.maxHp * 0.3 ? 'low' : ''),
-    v.poison ? cell('状態', '毒', 'poison') : cell('ルクス', String(s.gold)),
-    cell('MP', `${v.mp}/${st.maxMp}`),
-  );
+// 仲間の状態を1人1行で表示する。view は戦闘中の途中経過、active は番の人の番号
+export function drawParty(node, s, view = s.party, active = -1) {
+  node.replaceChildren(...s.party.map((m, i) => {
+    const st = stats(m);
+    const v = view[i];
+    const down = v.hp <= 0;
+    const cell = (text, cls = '') => el('span', { textContent: text, className: cls });
+    return el('div', { className: `row${i === active ? ' on' : ''}${down ? ' down' : ''}` },
+      cell(nameOf(s, m), 'name'),
+      down ? cell('戦闘不能') : v.poison ? cell('毒', 'poison') : cell(`Lv${m.lv}`),
+      cell(`HP${v.hp}/${st.maxHp}`, !down && v.hp <= st.maxHp * 0.3 ? 'num low' : 'num'),
+      cell(`MP${v.mp}/${st.maxMp}`, 'num'));
+  }));
 }

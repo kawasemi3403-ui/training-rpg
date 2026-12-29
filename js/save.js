@@ -1,60 +1,87 @@
 // localStorageへの保存と、セーブ文字列の書き出し・読み込み。
-import { ARMORS, CHESTS, EXP_TABLE, GOLD_MAX, ITEMS, ITEM_MAX, JOBS, NAME_MAX, WEAPONS } from './data.js';
+import { COMPANIONS, EXP_TABLE, JOBS, JP_TABLE, PARTY_MAX } from './data/jobs.js';
+import { ENEMIES } from './data/enemies.js';
+import { GEAR, GEAR_MAX, SLOTS } from './data/gear.js';
+import { CHESTS, GOLD_MAX, ITEMS, ITEM_MAX } from './data/items.js';
+import { TRAITS } from './data/skills.js';
 import { MAPS, isExit, isWalkable, tileAt } from './maps.js';
-import { levelForExp, stats } from './rules.js';
+import { gearProblem, levelForExp, stats, subProblem } from './party.js';
+import { migrateV1 } from './migrate.js';
+import { isInt, isObj, isUniqueList, isValidName } from './check.js';
 
-export const SAVE_KEY = 'training-rpg:save:v1';
-const PREFIX = 'TRPG1';
-const CODE_MAX = 5000;
+export const SAVE_KEY = 'training-rpg:save:v2';
+// 旧版の保存先。読むだけで、書き換えも削除もしない
+export const OLD_SAVE_KEY = 'training-rpg:save:v1';
+const PREFIX = 'TRPG2';
+const OLD_PREFIX = 'TRPG1';
+const CODE_MAX = 30000;
+const FLAGS = ['quest', 'golem', 'boss'];
 
-const isInt = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
-const isObj = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 const has = Object.hasOwn;
-const isUniqueList = (a, table) =>
-  Array.isArray(a) && new Set(a).size === a.length && a.every((k) => typeof k === 'string' && has(table, k));
+const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
+// どの項目も table にある名前で、値が test を満たす
+const everyEntry = (o, table, test) => isObj(o) && Object.entries(o).every(([k, v]) => has(table, k) && test(v));
 
-export const nameLength = (name) => [...name].length;
-export const isValidName = (name) =>
-  typeof name === 'string' && name.trim() === name && !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(name)
-  && isInt(nameLength(name), 1, NAME_MAX);
+function validateMember(d, index) {
+  if (!isObj(d) || (index === 0 ? d.id !== 'hero' : typeof d.id !== 'string' || !has(COMPANIONS, d.id))) return null;
+  if (!isInt(d.exp, 0, EXP_TABLE.at(-1)) || d.lv !== levelForExp(d.exp) || typeof d.poison !== 'boolean') return null;
+  const m = pick(d, ['id', 'lv', 'exp', 'hp', 'mp', 'poison']);
+  if (index === 0) {
+    if (!everyEntry(d.jobs, JOBS, (j) => isObj(j) && isInt(j.jp, 0, JP_TABLE.at(-1)))) return null;
+    if (typeof d.job !== 'string' || !has(d.jobs, d.job)) return null;
+    m.job = d.job;
+    m.jobs = Object.fromEntries(Object.entries(d.jobs).map(([k, j]) => [k, { jp: j.jp, sub: j.sub ?? null }]));
+    for (const [job, { sub }] of Object.entries(m.jobs)) {
+      if (sub !== null && (typeof sub !== 'string' || subProblem({ ...m, job }, sub))) return null;
+    }
+  }
+  if (!isObj(d.equip)) return null;
+  m.equip = {};
+  for (const slot of Object.keys(SLOTS)) {
+    const id = d.equip[slot] ?? null;
+    if (id !== null && (typeof id !== 'string' || !has(GEAR, id) || GEAR[id].slot !== slot || gearProblem(m, id))) return null;
+    m.equip[slot] = id;
+  }
+  const st = stats(m);
+  if (!isInt(d.hp, 0, st.maxHp) || !isInt(d.mp, 0, st.maxMp) || (d.hp === 0 && d.poison)) return null;
+  return m;
+}
 
 // 全項目を調べ、正しければ既知の項目だけを持つ新しい状態を返す。不正なら null。
+// 後の版で増えた道具と進行の印は、欠けていても初期値で補う。
 export function validate(d) {
-  if (!isObj(d) || d.v !== 1) return null;
-  if (!isValidName(d.name) || typeof d.job !== 'string' || !has(JOBS, d.job)) return null;
-  if (!isInt(d.exp, 0, EXP_TABLE.at(-1)) || d.lv !== levelForExp(d.exp)) return null;
-  if (!isInt(d.gold, 0, GOLD_MAX) || typeof d.poison !== 'boolean') return null;
-  if (!isInt(d.battles, 0, 1e6) || !isInt(d.time, 0, 1e8)) return null;
+  if (!isObj(d) || d.v !== 2 || !isValidName(d.name)) return null;
+  if (!isInt(d.gold, 0, GOLD_MAX) || !isInt(d.battles, 0, 1e6) || !isInt(d.time, 0, 1e8)) return null;
+  if (!everyEntry(d.items, ITEMS, (n) => isInt(n, 0, ITEM_MAX))) return null;
+  // 持ち物の上限は買うときの制限。外した装備が戻ると、装備していた人数分だけ超えることがある
+  if (!everyEntry(d.gear, GEAR, (n) => isInt(n, 1, GEAR_MAX + PARTY_MAX))) return null;
+  if (!isUniqueList(d.chests, Object.keys(CHESTS))) return null;
+  if (!everyEntry(d.dex, ENEMIES, (e) => isObj(e) && isInt(e.kills, 0, 9999) && isUniqueList(e.known, Object.keys(TRAITS)))) return null;
 
-  if (!isUniqueList(d.gear, { ...WEAPONS, ...ARMORS })) return null;
-  if (!d.gear.includes('w0') || !d.gear.includes('a0')) return null;
-  if (!d.gear.includes(d.weapon) || !has(WEAPONS, d.weapon)) return null;
-  if (!d.gear.includes(d.armor) || !has(ARMORS, d.armor)) return null;
+  if (!isObj(d.flags) || !FLAGS.every((k) => ['boolean', 'undefined'].includes(typeof d.flags[k]))) return null;
+  const flags = Object.fromEntries(FLAGS.map((k) => [k, d.flags[k] ?? false]));
+  if ((flags.boss && !flags.golem) || (flags.golem && !flags.quest)) return null;
 
-  const st = stats(d);
-  if (!isInt(d.hp, 1, st.maxHp) || !isInt(d.mp, 0, st.maxMp)) return null;
+  if (!Array.isArray(d.party) || !isInt(d.party.length, 1, PARTY_MAX)) return null;
+  const party = d.party.map(validateMember);
+  if (party.includes(null) || new Set(party.map((m) => m.id)).size !== party.length) return null;
+  if (party.every((m) => m.hp === 0)) return null;
+  if (flags.quest !== party.some((m) => m.id === 'bram')) return null;
 
-  if (!isObj(d.items) || !Object.keys(ITEMS).every((k) => has(d.items, k) && isInt(d.items[k], 0, ITEM_MAX))) return null;
-  if (!isUniqueList(d.chests, CHESTS)) return null;
-
-  const f = d.flags;
-  if (!isObj(f) || !['quest', 'golem', 'boss'].every((k) => typeof f[k] === 'boolean')) return null;
-  if ((f.boss && !f.golem) || (f.golem && !f.quest)) return null;
-
+  if (typeof d.inn !== 'string' || !has(MAPS, d.inn) || !MAPS[d.inn].respawn) return null;
   if (typeof d.map !== 'string' || !has(MAPS, d.map)) return null;
-  if (d.map !== 'town' && !f.quest) return null;
-  if (d.map === 'tower' && !f.golem) return null;
+  if ((d.map !== 'town' && !flags.quest) || (d.map === 'tower' && !flags.golem)) return null;
   if (!isInt(d.x, 0, 99) || !isInt(d.y, 0, 99)) return null;
-  const tile = tileAt(f, d.map, d.x, d.y);
+  const tile = tileAt(flags, d.map, d.x, d.y);
   if (!isWalkable(tile) || isExit(d.map, tile)) return null;
 
-  const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
   return {
-    ...pick(d, ['v', 'name', 'job', 'lv', 'exp', 'hp', 'mp', 'gold', 'poison', 'weapon', 'armor']),
-    gear: [...d.gear], items: pick(d.items, Object.keys(ITEMS)),
-    ...pick(d, ['map', 'x', 'y']),
-    flags: pick(f, ['quest', 'golem', 'boss']), chests: [...d.chests],
-    ...pick(d, ['battles', 'time']),
+    ...pick(d, ['v', 'name', 'gold']),
+    items: Object.fromEntries(Object.keys(ITEMS).map((k) => [k, d.items[k] ?? 0])),
+    gear: { ...d.gear }, flags, chests: [...d.chests],
+    ...pick(d, ['map', 'x', 'y', 'inn', 'battles', 'time']),
+    dex: Object.fromEntries(Object.entries(d.dex).map(([k, e]) => [k, { kills: e.kills, known: [...e.known] }])),
+    party,
   };
 }
 
@@ -62,17 +89,25 @@ function storageOf(storage) {
   // 設定によっては localStorage を参照しただけで例外になる
   return storage ?? globalThis.localStorage;
 }
+const parse = (raw, read) => { try { return read(JSON.parse(raw)); } catch { return null; } };
 
 // status: ok / none / corrupt / unavailable
+// ok で migrated なら旧版から変換した状態。corrupt で old があれば、旧版の控えから再開できる
 export function load(storage) {
   let raw;
-  try { raw = storageOf(storage).getItem(SAVE_KEY); } catch { return { status: 'unavailable' }; }
-  if (raw === null) return { status: 'none' };
+  let oldRaw;
   try {
-    const state = validate(JSON.parse(raw));
+    raw = storageOf(storage).getItem(SAVE_KEY);
+    oldRaw = storageOf(storage).getItem(OLD_SAVE_KEY);
+  } catch { return { status: 'unavailable' }; }
+  if (raw === null && oldRaw === null) return { status: 'none' };
+  const old = oldRaw === null ? null : parse(oldRaw, migrateV1);
+  if (raw !== null) {
+    const state = parse(raw, validate);
     if (state) return { status: 'ok', state };
-  } catch { /* 下で corrupt として扱う */ }
-  return { status: 'corrupt' };
+    return old ? { status: 'corrupt', old } : { status: 'corrupt' };
+  }
+  return old ? { status: 'ok', state: old, migrated: true } : { status: 'corrupt' };
 }
 
 export function save(state, storage) {
@@ -101,24 +136,23 @@ export function exportCode(state) {
   return `${PREFIX}.${body}.${checksum(`${PREFIX}.${body}`)}`;
 }
 
-// 文字列を調べるだけで、保存はしない。{state} か {error} を返す。
+// 文字列を調べるだけで、保存はしない。{state} か {error} を返す。旧版の文字列は変換する
 export function importCode(input) {
   if (typeof input !== 'string') return { error: 'セーブ文字列を 読み取れませんでした。' };
   if (input.length > CODE_MAX) return { error: '文字列が 長すぎます。' };
   const code = input.replace(/\s+/g, '');
   if (!code) return { error: '文字列が 入力されていません。' };
   const parts = code.split('.');
-  if (/^TRPG\d+$/.test(parts[0]) && parts[0] !== PREFIX) {
-    return { error: '対応していない版の セーブ文字列です。' };
-  }
-  if (parts[0] !== PREFIX) return { error: 'このゲームの セーブ文字列では ありません。' };
+  const read = { [PREFIX]: validate, [OLD_PREFIX]: migrateV1 }[parts[0]];
+  if (!read) return { error: /^TRPG\d+$/.test(parts[0]) ? '対応していない版の セーブ文字列です。' : 'このゲームの セーブ文字列では ありません。' };
   const broken = { error: '文字列が 欠けているか、壊れています。もう一度 全体を コピーしてください。' };
   if (parts.length !== 3 || !/^[\w-]+$/.test(parts[1])) return broken;
   if (checksum(`${parts[0]}.${parts[1]}`) !== parts[2]) return broken;
   try {
     const bin = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'));
     const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    const state = validate(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
-    return state ? { state } : { error: 'セーブの内容が 正しくありません。' };
+    const state = read(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+    if (!state) return { error: 'セーブの内容が 正しくありません。' };
+    return parts[0] === OLD_PREFIX ? { state, migrated: true } : { state };
   } catch { return broken; }
 }

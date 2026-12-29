@@ -1,11 +1,12 @@
 // マップの表示、移動、会話、エンカウント。
-import { CHESTS, ENEMIES, ITEMS } from './data.js';
+import { CHESTS, ITEMS } from './data/items.js';
+import { ENEMIES } from './data/enemies.js';
 import { MAPS, chestId, isExit, isWalkable, tileAt } from './maps.js';
-import * as R from './rules.js';
+import * as P from './party.js';
 import { runBattle } from './battle.js';
 import { gearShop, inn, itemShop, mainMenu, saveNow } from './menus.js';
-import { $, confirm, drawStatus, say, showScreen } from './ui.js';
-import { heroSprite, tile } from './sprites.js';
+import { $, confirm, drawParty, say, showScreen } from './ui.js';
+import { memberSprite, tile } from './sprites.js';
 
 const SCALE = 3;
 const T = 16 * SCALE;
@@ -29,12 +30,13 @@ export const currentState = () => (active ? s : null);
 function objective() {
   const f = s.flags;
   if (!f.quest) return '町長に 話を聞こう';
-  if (!f.golem) return s.lv < 4 ? '草原で力をつけ、東の森へ' : '森の番人から カギを得よう';
+  if (!f.golem) return P.heroOf(s).lv < 4 ? '草原で力をつけ、東の森へ' : '森の番人から カギを得よう';
   if (!f.boss) return '北東の灯台で 火を取り戻そう';
-  return '町に 平和がもどった';
+  return '第1章 完　つづきは次の更新で';
 }
 export function refresh() {
-  drawStatus($('field-status'), s);
+  drawParty($('field-status'), s);
+  $('gold').textContent = `${s.gold}ルクス`;
   $('place-name').textContent = MAPS[s.map].name;
   $('objective').textContent = objective();
 }
@@ -75,7 +77,7 @@ function draw(now) {
       ctx.drawImage(tile(ch, map.floor, !!map.dark, opened, SCALE), Math.round((x - cx) * T), Math.round((y - cy) * T));
     }
   }
-  ctx.drawImage(heroSprite(s.job, dir), Math.round((px - cx) * T), Math.round((py - cy) * T) - bob, T, T);
+  ctx.drawImage(memberSprite(P.heroOf(s), dir), Math.round((px - cx) * T), Math.round((py - cy) * T) - bob, T, T);
 }
 
 function loop(now) {
@@ -121,11 +123,11 @@ function arrive() {
   const map = MAPS[s.map];
   const ch = tileAt(s.flags, s.map, s.x, s.y);
   if (isExit(s.map, ch)) { run(() => leave(map.exits[ch], ch)); return; }
-  if (s.poison && s.hp > 1 && (s.x + s.y) % 4 === 0) { s.hp--; refresh(); }
-  if (!map.enemies) return;
+  if ((s.x + s.y) % 4 === 0 && P.walkPoison(s)) refresh();
+  if (!map.foes) return;
   steps++;
-  if (Math.random() < R.encounterChance(steps)) {
-    run(() => fight(R.pickEnemy(s.map, () => Math.random())));
+  if (Math.random() < P.encounterChance(steps)) {
+    run(() => fight(P.pickFoes(s.map, () => Math.random())));
   }
 }
 
@@ -150,24 +152,24 @@ async function leave(exit, ch) {
   saveNow(s, true);
 }
 
-async function fight(enemyId) {
+async function fight(foeIds) {
   stopInput();
-  const result = await runBattle(s, enemyId);
+  const result = await runBattle(s, foeIds);
   steps = 0;
   if (result === 'lose') {
-    R.defeat(s);
+    P.defeat(s);
     dir = 'down';
     saveNow(s, true);
   }
-  if (result === 'win' && enemyId === 'golem') {
+  if (result === 'win' && foeIds[0] === 'golem') {
     s.flags.golem = true;
     await say(['番人コケイワは 静かに くずれ落ちた。', '「灯のカギ」を 手に入れた！\nこれで 草原の北東にある 灯台へ入れる。']);
     saveNow(s);
   }
-  if (result === 'win' && enemyId === 'nox') {
+  if (result === 'win' && foeIds[0] === 'nox') {
     s.flags.boss = true;
     await say(['霧喰いノクスの 体がほどけ、\n奪われた火が あふれ出す。', 'あなたは その火を、\n大灯台に そっと ともした。']);
-    R.fullHeal(s);
+    P.fullHeal(s);
     s.map = 'town';
     [s.x, s.y] = MAPS.town.start;
     dir = 'down';
@@ -193,15 +195,15 @@ async function touch(ch, x, y, checked = false) {
   if (ch === 'L') return say(f.boss ? '灯籠が あかあかと 燃えている。' : '町の灯籠。火は 消えかけている。');
   if (ch === 'V') {
     return say(f.boss ? '空って、こんなに 青かったんだね！'
-      : ['看板の「宿」は宿屋、「装」は装備屋、\n「道」は道具屋だよ。', '装備を ととのえると ぐっと楽になる。\nお金がたまったら 装備屋へ どうぞ。'], '町の若者');
+      : ['看板の「宿」は宿屋、「装」は装備屋、\n「道」は道具屋だよ。', '装備は 職業や 人によって 使えるものが違う。\n店で だれが使えるか 確かめてね。'], '町の若者');
   }
   if (ch === 'U') {
     return say(f.boss ? '灯守りさん、ありがとう！'
-      : ['敵が 力をためたら、特技の\n「みがまえる」で 守るといいわ。\nMPは いらないのよ。', '森の敵は 草原より ずっと強いの。\nレベル4くらいに なってから 行くといいわ。'], '旅の経験者');
+      : ['敵が 力をためたら、特技の\n「みがまえる」で 守るといいわ。\nMPは いらないのよ。', '森の「霧くらげ」には 刃が ほとんど通らないの。\n術か、道具屋の「火打ち玉」を 使ってね。\n灯台の「石うつし」は その逆よ。', '特技の「見きわめる」で 弱点が わかるわ。\nメニューの「職業」で、いつでも 職を変えられるのよ。', '森へは、レベル4くらいに なってから 行くといいわ。'], '旅の経験者');
   }
   if (ch === 'M') return mayor();
   if (ch === 'Q') {
-    R.fullHeal(s);
+    P.fullHeal(s);
     refresh();
     await say('澄んだ泉だ。ひと口飲むと、\n体力と魔力が 全回復した。');
     saveNow(s);
@@ -212,7 +214,7 @@ async function touch(ch, x, y, checked = false) {
   await say(id === 'golem'
     ? '「……カギハ、ワタサヌ……」\n苔むした石の番人が 道をふさいでいる。'
     : '「この火は ぬくい……誰にも やらぬ」\n霧の奥で、奪われた火が ゆれている。', ENEMIES[id].name);
-  if (await confirm('強敵の気配', '戦いが始まると 逃げられない。\n準備は いいですか？', '戦う', 'まだ')) return fight(id);
+  if (await confirm('強敵の気配', '戦いが始まると 逃げられない。\n準備は いいですか？', '戦う', 'まだ')) return fight([id]);
   return undefined;
 }
 
@@ -228,10 +230,14 @@ async function mayor() {
     'どうか 火を 取り戻してくれ。\nこれは 支度金じゃ。',
   ], '町長');
   f.quest = true;
-  R.addGold(s, 50);
-  R.addItem(s, 'herb', 3);
+  P.addGold(s, 50);
+  P.addItem(s, 'herb', 3);
+  P.addItem(s, 'firepot', 2);
+  P.join(s, 'bram');
   refresh();
-  await say('50ルクスと ほたる草3つを 受け取った。\n町の出口は 南にある。');
+  await say('50ルクスと ほたる草3つ、\n火打ち玉2つを 受け取った。');
+  await say(['……待て。わしも 行く。', 'あの夜、火の番をしていたのは わしだ。\n守れなかった。', '前に立つのは 引き受ける。\nおまえは おまえの やれることを やれ。'], 'ブラム');
+  await say('元衛兵の ブラムが 仲間に加わった！\n特技の「かばう」で 味方を守れる。\n町の出口は 南にある。');
   saveNow(s);
   return undefined;
 }
@@ -240,7 +246,7 @@ async function openChest(id) {
   if (s.chests.includes(id)) return say('宝箱は からっぽだ。');
   const c = CHESTS[id];
   s.chests.push(id);
-  if (c.gold) R.addGold(s, c.gold); else R.addItem(s, c.item, c.count);
+  if (c.gold) P.addGold(s, c.gold); else P.addItem(s, c.item, c.count);
   refresh();
   return say(`宝箱を 開けた！\n${c.gold ? `${c.gold}ルクス` : `${ITEMS[c.item].name}${c.count}つ`}を 手に入れた。`);
 }
