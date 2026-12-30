@@ -84,14 +84,13 @@
 
     <section id="screen-ending" class="screen" hidden>
       <canvas id="ending-art" class="pixel vista" width="180" height="320" aria-hidden="true"></canvas>
-      <h2>灯は もどった</h2>
+      <h2 id="ending-title"></h2>
       <div class="story">
-      <p>大灯台に ふたたび火がともり、<br>ホタリの町から 霧が晴れていく。</p>
-      <p>旅人の名は、灯守りとして<br>ながく 語りつがれた。</p>
-      <p class="note">第1章 完。つづきは次の更新で。<br>「つづきから」で、いまの力のまま旅を続けられます。</p>
+      <div id="ending-story"></div>
       <dl id="ending-stats"></dl>
       </div>
-      <button type="button" id="btn-ending" class="primary">タイトルへ</button>
+      <button type="button" id="btn-ending" class="primary">旅を続ける</button>
+      <button type="button" id="btn-ending-title" class="quiet">タイトルへ</button>
     </section>
 
     <div id="overlay"></div>

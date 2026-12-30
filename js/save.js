@@ -4,7 +4,7 @@ import { ENEMIES } from './data/enemies.js';
 import { GEAR, GEAR_MAX, SLOTS } from './data/gear.js';
 import { CHESTS, GOLD_MAX, ITEMS, ITEM_MAX } from './data/items.js';
 import { TRAITS } from './data/skills.js';
-import { MAPS, isExit, isWalkable, tileAt } from './maps.js';
+import { FLAGS, MAPS, isExit, isWalkable, tileAt } from './maps.js';
 import { gearProblem, levelForExp, stats, subProblem } from './party.js';
 import { migrateV1 } from './migrate.js';
 import { isInt, isObj, isUniqueList, isValidName } from './check.js';
@@ -15,7 +15,6 @@ export const OLD_SAVE_KEY = 'training-rpg:save:v1';
 const PREFIX = 'TRPG2';
 const OLD_PREFIX = 'TRPG1';
 const CODE_MAX = 30000;
-const FLAGS = ['quest', 'golem', 'boss'];
 
 const has = Object.hasOwn;
 const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
@@ -60,17 +59,24 @@ export function validate(d) {
 
   if (!isObj(d.flags) || !FLAGS.every((k) => ['boolean', 'undefined'].includes(typeof d.flags[k]))) return null;
   const flags = Object.fromEntries(FLAGS.map((k) => [k, d.flags[k] ?? false]));
-  if ((flags.boss && !flags.golem) || (flags.golem && !flags.quest)) return null;
+  // 進行の印は順に立つ。前の印だけが抜けていれば不正
+  if (FLAGS.some((k, i) => i > 0 && flags[k] && !flags[FLAGS[i - 1]])) return null;
 
   if (!Array.isArray(d.party) || !isInt(d.party.length, 1, PARTY_MAX)) return null;
   const party = d.party.map(validateMember);
   if (party.includes(null) || new Set(party.map((m) => m.id)).size !== party.length) return null;
   if (party.every((m) => m.hp === 0)) return null;
-  if (flags.quest !== party.some((m) => m.id === 'bram')) return null;
+  // 仲間は、加入の印が立った人だけが、必ずいる
+  if (Object.entries(COMPANIONS).some(([id, c]) => flags[c.flag] !== party.some((m) => m.id === id))) return null;
+  // 物語で解放される職業も同じ。後の版で増えた職業は、印が立っていれば補う
+  for (const [id, { flag }] of Object.entries(JOBS)) {
+    if (!flag) continue;
+    if (!flags[flag] && has(party[0].jobs, id)) return null;
+    if (flags[flag]) party[0].jobs[id] ??= { jp: 0, sub: null };
+  }
 
-  if (typeof d.inn !== 'string' || !has(MAPS, d.inn) || !MAPS[d.inn].respawn) return null;
-  if (typeof d.map !== 'string' || !has(MAPS, d.map)) return null;
-  if ((d.map !== 'town' && !flags.quest) || (d.map === 'tower' && !flags.golem)) return null;
+  const canBeIn = (id) => typeof id === 'string' && has(MAPS, id) && (!MAPS[id].need || flags[MAPS[id].need]);
+  if (!canBeIn(d.map) || !canBeIn(d.inn) || !MAPS[d.inn].respawn) return null;
   if (!isInt(d.x, 0, 99) || !isInt(d.y, 0, 99)) return null;
   const tile = tileAt(flags, d.map, d.x, d.y);
   if (!isWalkable(tile) || isExit(d.map, tile)) return null;

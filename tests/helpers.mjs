@@ -1,6 +1,7 @@
 // テスト用の状態づくり。
 import { readFileSync } from 'node:fs';
-import { JP_TABLE } from '../js/data/jobs.js';
+import { COMPANIONS, JOBS, JP_TABLE } from '../js/data/jobs.js';
+import { FLAGS } from '../js/maps.js';
 import * as P from '../js/party.js';
 
 export const mid = () => 0.5;
@@ -18,8 +19,12 @@ export function makeState({ job = 'sword', exp = 0, quest = true, name = 'テス
   return Object.assign(s, patch);
 }
 export const master = (m, job, lv = 8) => { m.jobs[job].jp = JP_TABLE[lv - 1]; };
-// 仲間が1人しかいない段階でも4人の計算を確かめるため、同じ仲間を複製する
-export function partyOfFour(s) {
-  while (s.party.length < 4) s.party.push(structuredClone(s.party[1]));
+// 物語をその印まで進めた状態にする（仲間と職業も、進み具合に合わせて加わる）
+export function advance(s, flag) {
+  for (const k of FLAGS.slice(0, FLAGS.indexOf(flag) + 1)) s.flags[k] = true;
+  for (const [id, c] of Object.entries(COMPANIONS)) if (s.flags[c.flag] && !s.party.some((m) => m.id === id)) P.join(s, id);
+  for (const [id, j] of Object.entries(JOBS)) if (j.flag && s.flags[j.flag]) P.unlockJob(s, id);
+  P.fullHeal(s);
   return s;
 }
+export const partyOfFour = (s) => advance(s, 'shino');

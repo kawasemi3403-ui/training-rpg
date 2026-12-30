@@ -49,7 +49,9 @@ textarea { height: 132px; resize: none; font-size: 16px; font-weight: 500; word-
 .screen > .vista { position: fixed; inset: 0; width: 100%; max-width: 480px; height: 100%; margin: 0 auto; object-fit: cover; object-position: 72% 40%; }
 .logo { padding-top: min(7vh, 60px); }
 .story { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 12px; background: #0a0e1acc; font-size: 14px; }
-#screen-ending h2 { padding-top: 4vh; font-size: 26px; text-shadow: 2px 2px 0 #0a0e1a; } #btn-ending { width: 100%; max-width: 300px; }
+#screen-ending h2 { padding-top: 4vh; font-size: 26px; text-shadow: 2px 2px 0 #0a0e1a; } #btn-ending, #btn-ending-title { width: 100%; max-width: 300px; }
+#btn-ending { margin-top: auto; }
+#ending-story { display: grid; gap: 8px; white-space: pre-line; }
 h1 { font-size: 32px; letter-spacing: .08em; color: var(--title); text-shadow: 0 0 18px #d9832e99, 3px 3px 0 #2a1a18; }
 h2 { font-size: 18px; color: var(--title); }
 .tagline { text-shadow: 1px 1px 0 #000; }

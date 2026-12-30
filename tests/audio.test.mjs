@@ -4,6 +4,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { ELEMENTS } from '../js/data/skills.js';
 import { SE, SONGS, compile, pitch } from '../js/music.js';
+import { ENEMIES } from '../js/data/enemies.js';
+import { MAPS } from '../js/maps.js';
 import * as C from '../js/combat.js';
 import { makeState, seeded } from './helpers.mjs';
 
@@ -12,7 +14,9 @@ const files = readdirSync(root, { recursive: true }).filter((f) => !/^(\.git|nod
 const source = files.filter((f) => /^(js|css)\/.*\.(js|css)$|^index\.html$/.test(f)).map((f) => [f, readFileSync(new URL(f, root), 'utf8')]);
 
 test('必要な曲がすべてあり、小節の長さとトラックの長さがそろう', () => {
-  assert.deepEqual(Object.keys(SONGS), ['title', 'town', 'field', 'dungeon', 'battle', 'boss', 'lastboss', 'ending', 'victory', 'gameover']);
+  assert.deepEqual(Object.keys(SONGS), ['title', 'town', 'field', 'dungeon', 'battle', 'boss', 'lastboss', 'ending', 'harbor', 'coast', 'chapel', 'mill', 'valley', 'mine', 'keeper', 'victory', 'gameover']);
+  for (const m of Object.values(MAPS)) assert.ok(SONGS[m.song], m.name);
+  for (const e of Object.values(ENEMIES)) assert.ok(!e.song || SONGS[e.song], e.name);
   for (const [id, song] of Object.entries(SONGS)) {
     const bars = song.tracks.map((t) => (t.notes ? t.notes.split('|').length : t.chords.split(' ').length));
     assert.equal(new Set(bars).size, 1, `${id} の小節数 ${bars}`);

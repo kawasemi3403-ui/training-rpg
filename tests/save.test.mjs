@@ -4,7 +4,9 @@ import test from 'node:test';
 import * as P from '../js/party.js';
 import { OLD_SAVE_KEY, SAVE_KEY, exportCode, importCode, load, save, validate } from '../js/save.js';
 import { migrateV1 } from '../js/migrate.js';
-import { makeState, master, oldSaves, stage1Saves } from './helpers.mjs';
+import { FLAGS, MAPS } from '../js/maps.js';
+import { COMPANIONS } from '../js/data/jobs.js';
+import { advance, makeState, master, oldSaves, stage1Saves } from './helpers.mjs';
 
 const memory = (init = {}) => {
   const m = new Map(Object.entries(init));
@@ -52,7 +54,8 @@ test('旧版セーブを変換し、進み具合・持ち物・覚えた特技�
     const s = r.state;
     const m = P.heroOf(s);
     assert.deepEqual(validate(s), s, label);
-    for (const k of ['name', 'gold', 'map', 'x', 'y', 'battles', 'time', 'chests', 'flags']) assert.deepEqual(s[k], old[k], `${label} ${k}`);
+    for (const k of ['name', 'gold', 'map', 'x', 'y', 'battles', 'time', 'chests']) assert.deepEqual(s[k], old[k], `${label} ${k}`);
+    for (const k of FLAGS) assert.equal(s.flags[k], old.flags[k] ?? false, `${label} ${k}`);
     for (const k of ['job', 'lv', 'exp', 'hp', 'mp', 'poison']) assert.equal(m[k], old[k], `${label} ${k}`);
     for (const k of Object.keys(old.items)) assert.equal(s.items[k], old.items[k]);
     assert.equal(m.equip.weapon, old.weapon); assert.equal(m.equip.armor, old.armor);
@@ -135,15 +138,56 @@ test('壊れたセーブ文字列を拒否する', () => {
   }
 });
 
-test('段階1の版で作ったセーブと文字列を、変換せずそのまま読める', () => {
+// 前の版にあった項目は、すべて同じ値で残っているか
+const kept = (now, old, path = '') => {
+  if (typeof old !== 'object' || old === null) assert.equal(now, old, path);
+  else for (const k of Object.keys(old)) kept(now[k], old[k], `${path}.${k}`);
+};
+test('段階1・2の版で作ったセーブと文字列を、変換せずそのまま読める', () => {
   assert.equal(stage1Saves.length, 12);
   for (const { job, stage, save: old, code } of stage1Saves) {
     const raw = JSON.stringify(old);
     const st = memory({ [SAVE_KEY]: raw });
-    assert.deepEqual(load(st), { status: 'ok', state: old }, `${job} ${stage}`);
-    assert.deepEqual(importCode(code), { state: old });
-    assert.equal(exportCode(old), code, '書き出しの形式も変わらない');
-    assert.ok(save(load(st).state, st));
-    assert.equal(st.getItem(SAVE_KEY), raw, '保存し直しても同じ');
+    const r = load(st);
+    assert.equal(r.status, 'ok', `${job} ${stage}`);
+    assert.equal(r.migrated, undefined);
+    kept(r.state, old);
+    assert.equal(r.state.party.length, old.party.length);
+    // 増えるのは、まだ立っていない印と、0個の道具だけ
+    assert.deepEqual(Object.keys(r.state).sort(), Object.keys(old).sort());
+    for (const k of FLAGS) if (!(k in old.flags)) assert.equal(r.state.flags[k], false);
+    for (const k of Object.keys(r.state.items)) if (!(k in old.items)) assert.equal(r.state.items[k], 0);
+    assert.deepEqual(importCode(code), { state: r.state });
+    assert.deepEqual(importCode(exportCode(r.state)), { state: r.state });
+    assert.ok(save(r.state, st));
+    assert.deepEqual(load(st), r, '保存し直しても同じ');
   }
+});
+
+test('第2・3章のどの段階でも、保存と書き出しができる', () => {
+  for (const flag of FLAGS) for (const [map, m] of Object.entries(MAPS)) {
+    const s = advance(makeState({ exp: 3600 }), flag);
+    if (m.need && !s.flags[m.need]) {
+      // まだ行けない場所にいるセーブと、泊まれるはずのない宿は受け付けない
+      const at = Object.values(MAPS).flatMap((e) => Object.values(e.exits)).find((e) => e.to === map).at;
+      assert.equal(validate({ ...s, map, x: at[0], y: at[1] }), null, `${flag} ${map}`);
+      assert.equal(validate({ ...s, inn: map }), null);
+      continue;
+    }
+    const at = m.start ?? Object.values(MAPS).flatMap((e) => Object.values(e.exits)).find((e) => e.to === map).at;
+    Object.assign(s, { map, x: at[0], y: at[1], inn: m.respawn ? map : 'town' });
+    assert.deepEqual(validate(s), s, `${flag} ${map}`);
+    assert.deepEqual(importCode(exportCode(s)), { state: s }, `${flag} ${map}`);
+  }
+  const full = advance(makeState({ exp: 3600 }), 'furnace');
+  const change = (fn) => { const s = structuredClone(full); fn(s); return validate(s); };
+  for (let i = 0; i < FLAGS.length - 1; i++) assert.equal(change((s) => { s.flags[FLAGS[i]] = false; }), null, `${FLAGS[i]} だけ抜けた進行`);
+  for (const id of Object.keys(COMPANIONS)) assert.equal(change((s) => { s.party = s.party.filter((m) => m.id !== id); }), null, `${id} がいない`);
+  assert.equal(validate({ ...makeState(), party: [...makeState().party, full.party[2]] }), null, 'まだ会っていない仲間');
+  assert.equal(change((s) => { s.party[2].equip.weapon = 'm3'; }), null, 'ユズリに術士の杖');
+  // 解放前の職業は拒否し、解放後に欠けていれば補う
+  const early = makeState(); early.party[0].jobs.ranger = { jp: 0, sub: null };
+  assert.equal(validate(early), null);
+  assert.deepEqual(change((s) => { delete s.party[0].jobs.ranger; }).party[0].jobs.ranger, { jp: 0, sub: null });
+  assert.ok(change((s) => { P.changeJob(s, 'ranger'); }));
 });

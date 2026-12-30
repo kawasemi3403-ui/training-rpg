@@ -3,7 +3,7 @@
 import { COMPANIONS, JOBS } from './data/jobs.js';
 import { battler, walker } from './sprites/heroes.js';
 import { foe } from './sprites/foes.js';
-import { VARIANTS, ground, isBossTile, object } from './sprites/tiles.js';
+import { VARIANTS, ground, object } from './sprites/tiles.js';
 import { backdrop, vista } from './sprites/scenes.js';
 import { effectFrame } from './sprites/effects.js';
 
@@ -32,7 +32,7 @@ export const walkSprite = (m, dir, frame) => { const l = lookOf(m); return cache
 export const battleSprite = (m, pose) => { const l = lookOf(m); return cached(`b:${l}:${pose}`, () => toCanvas(battler(l, pose))); };
 export const foeSprite = (id) => cached(`f:${id}`, () => toCanvas(foe(id)));
 export const backdropSprite = (map) => cached(`d:${map}`, () => toCanvas(backdrop(map)));
-export const vistaSprite = (lit) => cached(`v:${lit}`, () => toCanvas(vista(lit)));
+export const vistaSprite = (chapter) => cached(`v:${chapter}`, () => toCanvas(vista(chapter)));
 export const effectSprite = (name, f) => cached(`e:${name}:${f}`, () => toCanvas(effectFrame(name, f)));
 
 const SIGNS = { I: ['宿', '#2f5a86'], W: ['装', '#84392f'], S: ['道', '#2f6650'] };
@@ -49,14 +49,16 @@ const enlarge = (src, scale) => {
 export function groundTile(ch, map, x, y, scale) {
   const kind = '~=,'.includes(ch) ? ch : '.';
   const seed = seedOf(x, y);
-  return cached(`g:${kind}:${map.floor}:${!!map.dark}:${seed}:${scale}`, () => enlarge(toCanvas(ground(kind, map.floor, !!map.dark, seed)), scale));
+  return cached(`g:${kind}:${map.floor}:${!!map.dark}:${map.theme}:${seed}:${scale}`, () => enlarge(toCanvas(ground(kind, map.floor, !!map.dark, seed, map.theme)), scale));
 }
 // 床の上に立つ物。なければ null
 export function objectTile(ch, map, x, y, { opened = false, bright = false }, scale) {
-  if ('.,_~='.includes(ch)) return null;
+  if ('.,_~=v'.includes(ch)) return null;
+  const boss = map.bosses?.[ch];
+  const look = map.people?.[ch]?.look;
   const seed = seedOf(x, y);
-  return cached(`o:${ch}:${!!map.dark}:${seed}:${opened}:${bright}:${scale}`, () => {
-    const c = enlarge(toCanvas(object(ch, { dark: !!map.dark, opened, bright }, seed)), isBossTile(ch) ? 2 : scale);
+  return cached(`o:${ch}:${boss}:${look}:${map.theme}:${!!map.dark}:${seed}:${opened}:${bright}:${scale}`, () => {
+    const c = enlarge(toCanvas(object(ch, { dark: !!map.dark, theme: map.theme, opened, bright, boss, look }, seed)), boss ? 2 : scale) // ボスはマップの倍近い細かさで描く;
     if (SIGNS[ch]) {
       const ctx = c.getContext('2d');
       const [text, color] = SIGNS[ch];

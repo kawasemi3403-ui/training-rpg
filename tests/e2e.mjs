@@ -6,13 +6,14 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { JOBS } from '../js/data/jobs.js';
+import { JOBS, START_JOBS } from '../js/data/jobs.js';
+import { GEAR } from '../js/data/gear.js';
 import { ENEMIES } from '../js/data/enemies.js';
 import { MAPS, isExit, isWalkable, tileAt } from '../js/maps.js';
 import * as P from '../js/party.js';
 import { OLD_SAVE_KEY, SAVE_KEY, importCode, validate } from '../js/save.js';
 import { SE, SONGS } from '../js/music.js';
-import { makeState, oldSaves, partyOfFour, stage1Saves } from './helpers.mjs';
+import { advance, makeState, oldSaves, partyOfFour, stage1Saves } from './helpers.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -74,6 +75,17 @@ async function inject(page, s) {
 }
 const at = { map: 'plain', x: 5, y: 13 };
 const quest = { quest: true, golem: false, boss: false };
+// 第2・3章のマップで、立って始められる場所
+const PLACES = Object.fromEntries(['miotsu', 'coast', 'chapel', 'kamadori', 'valley', 'mine'].map((id) => [id, MAPS[id].start ?? Object.values(MAPS).flatMap((m) => Object.values(m.exits)).find((e) => e.to === id).at]));
+// その印まで物語を進めた、よく育った一行
+function veteran(flag, map, [x, y], exp = 12000) {
+  const s = advance(makeState({ exp }), flag);
+  for (const [id, g] of Object.entries(GEAR)) if (g.price > 400) P.addGear(s, id);
+  for (const m of s.party) P.equipBest(s, m);
+  Object.assign(s.items, { herb: 40, salve: 40, drop: 5, firepot: 5, lightpot: 5 });
+  P.fullHeal(s);
+  return Object.assign(s, { map, x, y, gold: 3000 });
+}
 // 終盤の装備と十分な道具を持った2人
 function strong(patch) {
   const s = makeState({ exp: 1100, ...patch });
@@ -136,7 +148,7 @@ async function attackUntilEnd(page) {
       await command(page, 'skill'); await tapText(page, 'みがまえる');
     } else if (herb) {
       await command(page, 'item');
-      const item = page.locator('.options button', { hasText: 'ほたる草' });
+      const item = page.locator('.options button', { hasText: /軟膏|ほたる草/ }).last(); // よく効くほう
       if (await item.count()) { await item.tap(); await pickFirst(page, weak); } else { await tapText(page, 'もどる'); await command(page, 'attack'); await pickFirst(page); }
     } else { await command(page, 'attack'); await pickFirst(page); }
     await page.waitForTimeout(30);
@@ -176,7 +188,8 @@ async function worker() {
 
 try {
   check('3職業で開始し、町長に会うまで外へ出られない', async () => {
-    for (const [job, { name }] of Object.entries(JOBS)) {
+    for (const job of START_JOBS) {
+      const { name } = JOBS[job];
       const page = await open();
       assert.ok(await page.locator('#btn-continue').isDisabled());
       if (job === 'sword') await shot(page, 'title');
@@ -620,9 +633,15 @@ try {
     await shot(page, 'ending');
     s = await savedState(page);
     assert.ok(s.flags.boss);
+    assert.match(await page.locator('#ending-story').textContent(), /第1章 完.*第2章/s);
     await page.locator('#btn-ending').tap();
+    await page.locator('#screen-field').waitFor();
+    assert.equal(await page.locator('#place-name').textContent(), 'ホタリの町');
+    assert.equal(await page.locator('#objective').textContent(), 'ホタリの町長に 話を聞こう');
+    // タイトルへ戻っても、同じところから続けられる
+    await page.reload();
     await page.locator('#btn-continue').tap();
-    assert.equal(await page.locator('#objective').textContent(), '第1章 完　つづきは次の更新で');
+    assert.equal(await page.locator('#objective').textContent(), 'ホタリの町長に 話を聞こう');
     await page.context().close();
   });
 
@@ -676,21 +695,24 @@ try {
       await tapText(page, 'とじる');
       await meet(page);
       await layout('battle');
-      // 将来の最大（4人対4体）でも収まり、敵も味方も押せる
-      await page.evaluate(async (state) => {
-        const { runBattle } = await import('./js/battle.js');
-        state.party.push(structuredClone(state.party[1]), structuredClone(state.party[1]));
-        runBattle(state, ['armor', 'slate', 'wisp', 'mush']);
-      }, s);
+      // 最大の4人対4体でも収まり、敵も味方も押せる
+      await page.evaluate(async (state) => { (await import('./js/battle.js')).runBattle(state, ['pick', 'lamp', 'haze', 'slag']); }, partyOfFour({ ...s, map: 'mine' }));
       await settle(page);
       assert.equal(await page.locator('.member').count(), 4);
       await layout('battle4');
       await command(page, 'attack');
       await layout('target4');
       await page.locator('#btn-cancel').tap();
-      await page.evaluate(async (state) => { (await import('./js/battle.js')).runBattle(state, ['nox']); }, s);
+      await page.evaluate(async (state) => { (await import('./js/battle.js')).runBattle(state, ['furnace']); }, s);
       await settle(page);
       await layout('boss');
+      const full = Object.assign(partyOfFour(makeState({ exp: 6000 })), { map: 'miotsu', x: 7, y: 5 });
+      await inject(page, full);
+      await layout('field4');
+      await menu(page);
+      const end = await page.locator('.panel > button').boundingBox();
+      assert.ok(end.y + end.height <= viewport.height, '4人のメニューが画面内');
+      await shot(page, `${size}-menu4`);
       await page.context().close();
     }
   });
@@ -721,11 +743,14 @@ try {
     assert.equal((await state()).lastSe, 'ok');
     await page.locator('#btn-create-back').tap();
     assert.equal((await state()).lastSe, 'cancel');
-    for (const [patch, song] of [[{}, 'town'], [at, 'field'], [{ map: 'forest', x: 3, y: 11 }, 'dungeon'], [{ map: 'tower', x: 6, y: 9, flags: { ...quest, golem: true } }, 'dungeon']]) {
-      await inject(page, makeState(patch));
+    for (const [patch, song] of [[{}, 'town'], [at, 'field'], [{ map: 'forest', x: 3, y: 11 }, 'dungeon'], [{ map: 'tower', x: 6, y: 9, flags: { ...quest, golem: true } }, 'dungeon'],
+      ...Object.entries(PLACES).map(([map, [x, y]]) => [{ map, x, y }, MAPS[map].song])]) {
+      const s = makeState();
+      if (PLACES[patch.map]) advance(s, 'cart');
+      await inject(page, Object.assign(s, patch));
       await until(song);
     }
-    for (const [foes, song] of [[['puru'], 'battle'], [['golem'], 'boss'], [['nox'], 'lastboss']]) {
+    for (const [foes, song] of [[['puru'], 'battle'], [['golem'], 'boss'], [['nox'], 'lastboss'], [['crab'], 'boss'], [['uta'], 'keeper'], [['furnace'], 'keeper']]) {
       await page.evaluate(async ([s, f]) => { (await import('./js/battle.js')).runBattle(s, f); }, [makeState(), foes]);
       await until(song);
     }
@@ -764,7 +789,7 @@ try {
     await page.context().close();
   });
 
-  for (const [kind, ids] of [['song', Object.keys(SONGS).slice(0, 5)], ['song', Object.keys(SONGS).slice(5)], ['se', Object.keys(SE)]]) {
+  for (const [kind, ids] of [...[0, 1, 2, 3].map((k) => ['song', Object.keys(SONGS).filter((_, i) => i % 4 === k)]), ['se', Object.keys(SE)]]) {
     check(`音: 波形が無音でも音割れでもない（${kind} ${ids[0]}ほか${ids.length}種）`, async () => {
       const page = await open();
       page.setDefaultTimeout(60000);
@@ -773,7 +798,7 @@ try {
         return Promise.all(list.map(async (id) => [id, await render(k, id)]));
       }, [kind, ids]);
       // 曲と派手な効果音が重なっても割れないこと
-      if (kind === 'song') r.push(['重なり', await page.evaluate(async (id) => (await import('./js/audio.js')).render('song', id, ['crit', 'down', 'levelup', 'bolt', 'hit']), ids.at(-1) === 'battle' ? 'battle' : 'lastboss')]);
+      if (kind === 'song') r.push(['重なり', await page.evaluate(async (id) => (await import('./js/audio.js')).render('song', id, ['crit', 'down', 'levelup', 'bolt', 'hit']), ['battle', 'lastboss', 'keeper', 'valley'].find((x) => ids.includes(x)) ?? 'boss')]);
       if (process.env.LEVELS) console.log(r.map(([id, v]) => `${id} 最大${v.peak.toFixed(2)} 平均${v.rms.toFixed(3)}`).join('\n'));
       for (const [id, { peak, rms }] of r) {
         assert.ok(peak > 0.05 && rms > 0.0015, `${id} が小さすぎる ${peak} ${rms}`);
@@ -838,7 +863,7 @@ try {
   });
 
   // ---- 後ろを歩く仲間 ----
-  // 仲間は実際には2人までなので、4人の確認では複製した状態を直接フィールドに出す
+  // 4人の確認では、進み具合は第1章のまま4人をそろえ、直接フィールドに出す
   async function party(size, patch) {
     const page = await open(undefined, () => {
       // マップに描かれた人の位置を記録する（人の絵だけが16×22）
@@ -850,7 +875,7 @@ try {
       };
     });
     const s = makeState(patch);
-    if (size === 4) partyOfFour(s);
+    if (size === 4) { partyOfFour(s); s.flags = { ...makeState().flags, ...patch.flags }; }
     if (size === 2) await inject(page, s); else await enter(page, s);
     return page;
   }
@@ -978,8 +1003,8 @@ try {
       await inject(page, old);
       assert.ok(!await visible(page, '.shade.talk'), '引き継ぎの案内は出ない');
       const now = await saveGame(page);
-      assert.deepEqual({ ...now, time: 0 }, { ...old, time: 0 });
-      assert.deepEqual(importCode(code).state, old);
+      assert.deepEqual({ ...now, time: 0 }, { ...validate(old), time: 0 });
+      assert.deepEqual(importCode(code).state, validate(old));
     }
     await page.context().close();
   });
@@ -1002,8 +1027,269 @@ try {
     await page.context().close();
   });
 
-  // 待ち時間が大半なので6つ同時に動かす。いちばん長い通し確認を先に始める
-  checks.sort(([a], [b]) => b.includes('カギ') - a.includes('カギ'));
+  // ---- 第2・3章 ----
+  // ボスのいるマスまで歩いて戦い、勝った後の会話を読み終えるまで
+  async function beat(page, ch, name) {
+    const s = await savedState(page);
+    await walk(page, route(s, find(s.map, ch)));
+    await talk(page);
+    await tapText(page, /^戦う$/);
+    await rand(page, 0.5);
+    await settle(page);
+    await shot(page, name);
+    await attackUntilEnd(page);
+    assert.doesNotMatch(await page.locator('.message').textContent(), /目の前が 霧に/, '勝てた');
+    await talk(page);
+    for (let i = 0; i < 20 && !await visible(page, '#screen-field') && !await visible(page, '#screen-ending'); i++) { if (await visible(page, '.shade.talk')) await talk(page); await page.waitForTimeout(100); }
+    while (await visible(page, '.shade.talk')) { await talk(page); await page.waitForTimeout(250); }
+  }
+  // 続けて流れる会話を、途切れるまで読む
+  async function talkAll(page) { do { await talk(page); await page.waitForTimeout(300); } while (await visible(page, '.shade.talk')); }
+  const goTo = async (page, ch) => { const s = await savedState(page); await walk(page, route(s, find(s.map, ch))); };
+  const place = (page) => page.locator('#place-name').textContent();
+
+  check('第2章の始まり: 第1章クリア済みのセーブ → 町長 → 南の道 → 浜 → ミオツ → ユズリ加入', async () => {
+    const page = await open();
+    const old = stage1Saves.find((o) => o.stage === 'clear') ?? stage1Saves.find((o) => o.save.flags.boss);
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [SAVE_KEY, JSON.stringify(old.save)]);
+    await page.reload();
+    await page.locator('#btn-continue').tap();
+    assert.equal(await page.locator('#objective').textContent(), 'ホタリの町長に 話を聞こう');
+    let s = await saveGame(page);
+    assert.equal(P.heroOf(s).exp, P.heroOf(old.save).exp);
+    if (s.map !== 'town') { await inject(page, Object.assign(s, { map: 'town', x: 7, y: 5 })); }
+    await goTo(page, 'M');
+    await talkAll(page);
+    s = await savedState(page);
+    assert.ok(s.flags.road && s.items.salve >= 3);
+    await goTo(page, 'E');
+    await goTo(page, 'G');
+    s = await savedState(page);
+    assert.equal(s.map, 'coast');
+    await shot(page, 'coast');
+    // ユズリに会うまでは、大ガニに挑めない
+    await inject(page, Object.assign(structuredClone(s), { x: 14, y: 12 }));
+    await walk(page, ['right']);
+    assert.match(await page.locator('.message').textContent(), /桟橋を ふさいでいる/);
+    await talk(page);
+    await inject(page, s);
+    await goTo(page, 'T');
+    assert.equal(await place(page), '港町ミオツ');
+    await shot(page, 'miotsu');
+    await goTo(page, '9');
+    await talkAll(page);
+    s = await savedState(page);
+    assert.deepEqual(s.party.map((m) => m.id), ['hero', 'bram', 'yuzuri']);
+    assert.equal(await page.locator('#field-status .row').count(), 3);
+    await walk(page, ['up', 'up']);
+    await shot(page, 'yuzuri-joined');
+    assert.equal(await page.evaluate(async () => (await import('./js/field.js')).currentFollowers().length), 2);
+    // 店の品ぞろえは町ごとに違う
+    await saveGame(page);
+    await goTo(page, 'W');
+    assert.match(await page.locator('.shade:last-child').textContent(), /いかりや/);
+    await tapText(page, '武器');
+    const list = await page.locator('.shade:last-child .options').textContent();
+    assert.match(list, /白貝の杖.*ユズリ：攻撃/s);
+    assert.doesNotMatch(list, /樫の杖/);
+    await shot(page, 'shop2');
+    await page.context().close();
+  });
+
+  check('第2章の終わり: 大ガニ → 礼拝堂 → 泉 → ウタカタ → 章の区切り → 狩り手に転職', async () => {
+    const page = await open();
+    await inject(page, veteran('yuzuri', 'coast', [14, 12]));
+    await saveGame(page);
+    await beat(page, 'B', 'crab');
+    let s = await savedState(page);
+    assert.ok(s.flags.crab);
+    await goTo(page, 'H');
+    s = await savedState(page);
+    assert.equal(s.map, 'chapel');
+    await shot(page, 'chapel');
+    await goTo(page, 'Q');
+    await talk(page);
+    await shot(page, 'chapel-altar');
+    await beat(page, 'N', 'uta');
+    await page.locator('#screen-ending').waitFor();
+    await shot(page, 'ending2');
+    assert.match(await page.locator('#ending-story').textContent(), /第2章 完/);
+    await page.locator('#btn-ending').tap();
+    await page.locator('#screen-field').waitFor();
+    assert.equal(await place(page), '港町ミオツ');
+    s = await saveGame(page);
+    assert.ok(s.flags.uta && P.heroOf(s).jobs.ranger);
+    await shot(page, 'miotsu-clear');
+    await menu(page, '職業');
+    await shot(page, 'jobs4');
+    await tapText(page, '狩り手'); await tapText(page, /^職業を変える$/); await tapText(page, /^整える$/);
+    await tapText(page, '付け替え特技'); await tapText(page, '強打');
+    await tapText(page, 'もどる');
+    await tapText(page, /^セーブ$/); await tapText(page, 'とじる');
+    s = await savedState(page);
+    assert.equal(P.heroOf(s).job, 'ranger'); assert.equal(P.heroOf(s).equip.weapon, 'l2');
+    assert.equal(P.heroOf(s).jobs.ranger.sub, 'smash');
+    // 潮が引いた砂浜の先で、宝箱を開ける
+    await walk(page, route(s, find('miotsu', 'C')));
+    assert.match(await page.locator('.message').textContent(), /火種の指輪/);
+    await talk(page);
+    const own = s.gear.c5 ?? 0;
+    s = await saveGame(page);
+    assert.equal(s.gear.c5, own + 1);
+    // 南の道が開いている
+    await inject(page, Object.assign(s, { map: 'coast', x: 6, y: 16 }));
+    await walk(page, ['down']);
+    if (await place(page) !== '煤けの谷') await walk(page, ['right', 'down']);
+    assert.equal(await place(page), '煤けの谷');
+    await page.context().close();
+  });
+
+  check('第3章の始まり: シノ加入 → カマドリ → 宿', async () => {
+    const page = await open();
+    await inject(page, veteran('uta', 'valley', [7, 16]));
+    await saveGame(page);
+    await goTo(page, '1');
+    await shot(page, 'shino');
+    await talkAll(page);
+    let s = await savedState(page);
+    assert.deepEqual(s.party.map((m) => m.id), ['hero', 'bram', 'yuzuri', 'shino']);
+    await walk(page, ['up', 'up', 'up', 'up']);
+    await shot(page, 'valley');
+    await saveGame(page);
+    await goTo(page, 'T');
+    assert.equal(await place(page), '鉱山の町カマドリ');
+    await walk(page, ['up', 'up', 'up', 'up']);
+    await shot(page, 'kamadori');
+    await saveGame(page);
+    await goTo(page, 'I');
+    await tapText(page, '泊まる'); await talk(page);
+    s = await saveGame(page);
+    assert.equal(s.inn, 'kamadori');
+    await page.context().close();
+  });
+
+  check('第3章の終わり: 鉱車 → 廃坑 → 泉 → オキビ → 章の区切り → 遊び続ける', async () => {
+    const page = await open();
+    let s = veteran('shino', 'valley', [19, 4]);
+    s.inn = 'kamadori';
+    await inject(page, s);
+    await beat(page, 'B', 'cart');
+    await shot(page, 'mine-gate');
+    await goTo(page, 'D');
+    s = await savedState(page);
+    assert.equal(s.map, 'mine');
+    await walk(page, ['up', 'up', 'up', 'up', 'up']);
+    await shot(page, 'mine');
+    await saveGame(page);
+    await goTo(page, 'Q');
+    await talk(page);
+    await beat(page, 'N', 'furnace');
+    await page.locator('#screen-ending').waitFor();
+    await shot(page, 'ending3');
+    assert.match(await page.locator('#ending-story').textContent(), /第3章 完.*次の更新/s);
+    await page.locator('#btn-ending').tap();
+    await page.locator('#screen-field').waitFor();
+    assert.equal(await place(page), '鉱山の町カマドリ');
+    assert.equal(await page.locator('#objective').textContent(), '第3章 完　つづきは次の更新で');
+    s = await saveGame(page);
+    assert.ok(s.flags.furnace);
+    await walk(page, ['up']);
+    // 来た道を戻って、最初の町長とも話せる
+    await inject(page, Object.assign(s, { map: 'town', x: 7, y: 5 }));
+    await goTo(page, 'M');
+    assert.match(await page.locator('.message').textContent(), /港も 谷も/);
+    await page.context().close();
+  });
+
+  check('4人の戦闘: 全体の術・弱体・全体回復・物理無効・おまかせの停止・全滅でカマドリへ', async () => {
+    const page = await open();
+    const s = veteran('cart', 'mine', [9, 14], 6000);
+    s.inn = 'kamadori';
+    await inject(page, s);
+    await rand(page, 0.5);
+    const start = (foes, patch = {}) => page.evaluate(async ([f, change]) => {
+      const { currentState } = await import('./js/field.js');
+      const state = structuredClone(currentState());
+      state.party.forEach((m) => Object.assign(m, change));
+      window.__s = state;
+      window.__result = null;
+      (await import('./js/battle.js')).runBattle(state, f).then((r) => { window.__result = r; });
+    }, [foes, patch]);
+    await start(['slag', 'lamp', 'pick', 'haze']);
+    await settle(page);
+    await shot(page, 'battle4');
+    // それぞれの番に、その人の特技を使う
+    const used = new Set();
+    for (let i = 0; i < 8 && used.size < 3; i++) {
+      await command(page, 'skill');
+      const options = await page.locator('.shade:last-child .options').textContent();
+      const want = options.includes('力ぬきの霧') ? (used.has('力ぬきの霧') ? '霜走り' : '力ぬきの霧') : options.includes('満ち潮') ? '波よけ' : 'みがまえる';
+      if (want === '力ぬきの霧') await shot(page, 'shino-skills');
+      await tapText(page, want);
+      if (want !== 'みがまえる') used.add(want);
+      await page.waitForTimeout(250);
+      if (want === '霜走り') await shot(page, 'rime');
+      await settle(page);
+    }
+    assert.ok(used.has('力ぬきの霧') && used.has('霜走り') && used.has('波よけ'), [...used].join());
+    // 物理無効だけが残ると、効かないと分かった時点でおまかせが止まる
+    await inject(page, s);
+    await start(['haze', 'haze']);
+    await settle(page);
+    await command(page, 'auto');
+    await page.waitForFunction(() => /別の手/.test(document.querySelector('#battle-log').textContent), null, { timeout: 30000 });
+    assert.ok(await page.locator('#commands [data-cmd=attack]').isEnabled());
+    await shot(page, 'immune');
+    await command(page, 'item'); await tapText(page, '灯り粉'); await pickFirst(page);
+    await page.locator('.pop small', { hasText: '弱点！' }).first().waitFor();
+    // 全滅すると、最後に泊まったカマドリへ戻る
+    const low = structuredClone(s);
+    low.party.forEach((m) => { m.hp = 1; });
+    low.gold = 100;
+    await inject(page, low);
+    await meet(page, 0, 'up');
+    for (let i = 0; i < 60 && !await visible(page, '.shade.talk'); i++) { await command(page, 'skill'); await tapText(page, 'みがまえる'); await settle(page); }
+    await talk(page);
+    await page.locator('#screen-field').waitFor();
+    const now4 = await savedState(page);
+    assert.deepEqual([now4.map, now4.gold], ['kamadori', 50]);
+    assert.ok(now4.party.every((m) => m.hp === P.stats(m).maxHp));
+    await page.context().close();
+  });
+
+  check('4人のメニュー: 強さ・特技・装備・道具・図鑑', async () => {
+    const page = await open();
+    const s = veteran('shino', 'kamadori', [7, 5], 6000);
+    s.party[1].hp = 5; s.party[2].hp = 9;
+    s.dex = Object.fromEntries(Object.keys(ENEMIES).map((id) => [id, { kills: 1, known: ['phys', 'magic', 'light', 'dull'] }]));
+    await inject(page, s);
+    await menu(page); await shot(page, 'menu4');
+    await tapText(page, '強さ'); await shot(page, 'status4');
+    assert.match(await page.locator('.shade:last-child').textContent(), /ブラム.*ユズリ.*シノ/s);
+    await tapText(page, 'もどる');
+    await tapText(page, /^特技$/); await tapText(page, 'ユズリ');
+    await shot(page, 'yuzuri-skills');
+    await tapText(page, '満ち潮');
+    await page.waitForTimeout(200);
+    const hp = await page.evaluate(async () => (await import('./js/field.js')).currentState().party.map((m) => m.hp));
+    assert.ok(hp[1] > 5 && hp[2] > 9, `全員が回復 ${hp}`);
+    await page.reload(); await page.locator('#btn-continue').tap();
+    await menu(page, /^装備$/); await tapText(page, 'シノ'); await tapText(page, '武器');
+    const gear = await page.locator('.shade:last-child .options').textContent();
+    assert.match(gear, /^霧読みの札/, '着けられる物が先に並ぶ');
+    assert.match(gear, /シノは 装備できない/);
+    await shot(page, 'equip4');
+    for (let i = 0; i < 3; i++) await tapText(page, 'もどる');
+    await tapText(page, '敵の図鑑'); await shot(page, 'dex4');
+    await tapText(page, '煤けむり');
+    assert.match(await page.locator('.dex').textContent(), /攻め低下/);
+    await shot(page, 'dex-haze');
+    await page.context().close();
+  });
+
+  // 待ち時間が大半なので6つ同時に動かす。長い通し確認を先に始める
+  const long = (name) => /カギ|第[23]章|小型機|音: 最初|4人/.test(name);
+  checks.sort(([a], [b]) => long(b) - long(a));
   await Promise.all(Array.from({ length: 6 }, worker));
   assert.deepEqual(failed, [], '失敗した確認がある');
   assert.ok(passed > 0, '該当する確認がない');
