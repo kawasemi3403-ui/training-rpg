@@ -145,7 +145,7 @@ async function attackUntilEnd(page) {
 // r は乱数。0なら編成表の先頭の敵が出る
 async function meet(page, r = 0, dir = 'right') {
   await rand(page, r);
-  const back = { right: 'left', left: 'right' };
+  const back = { right: 'left', left: 'right', up: 'down', down: 'up' };
   for (let i = 0; i < 24 && !await visible(page, '#screen-battle'); i++) {
     await page.locator(`#pad [data-dir=${dir}]`).tap({ timeout: 1000 }).catch(() => {});
     await page.waitForTimeout(190);
@@ -834,6 +834,141 @@ try {
       return (performance.now() - t) / 30;
     });
     assert.ok(ms < 60, `1コマ ${ms.toFixed(1)}ms`);
+    await page.context().close();
+  });
+
+  // ---- 後ろを歩く仲間 ----
+  // 仲間は実際には2人までなので、4人の確認では複製した状態を直接フィールドに出す
+  async function party(size, patch) {
+    const page = await open(undefined, () => {
+      // マップに描かれた人の位置を記録する（人の絵だけが16×22）
+      const draw = CanvasRenderingContext2D.prototype.drawImage;
+      window.__drawn = [];
+      CanvasRenderingContext2D.prototype.drawImage = function (art, ...a) {
+        if (this.canvas.id === 'map' && art.width === 16 && art.height === 22) window.__drawn.push([a[0], a[1]]);
+        return draw.call(this, art, ...a);
+      };
+    });
+    const s = makeState(patch);
+    if (size === 4) partyOfFour(s);
+    if (size === 2) await inject(page, s); else await enter(page, s);
+    return page;
+  }
+  const enter = (page, s) => page.evaluate(async (state) => { (await import('./js/field.js')).enterField(state, {}); }, s);
+  const now = (page) => page.evaluate(async () => {
+    const { currentState, currentFollowers } = await import('./js/field.js');
+    const frame = () => new Promise(requestAnimationFrame);
+    await frame(); window.__drawn = []; await frame();
+    const { x, y, map, flags, chests, party: p } = currentState();
+    return { x, y, map, flags, chests, size: p.length, list: currentFollowers(), drawn: window.__drawn.slice(0, p.length) };
+  });
+  // 全員が別々の通れるマスにいて、その数だけ描かれている
+  async function together(page, where, straight = false) {
+    const v = await now(page);
+    const all = [v, ...v.list];
+    assert.equal(all.length, v.size, `${where} 人数`);
+    assert.equal(new Set(all.map((p) => `${p.x},${p.y}`)).size, v.size, `${where} 重なり`);
+    for (const f of v.list) { const ch = tileAt(v.flags, v.map, f.x, f.y); assert.ok(isWalkable(ch) && !isExit(v.map, ch), `${where} 立てない場所 ${f.x},${f.y}`); }
+    assert.equal(new Set(v.drawn.map(String)).size, v.size, `${where} 描かれた位置`);
+    // 画面上の位置の差が、マスの差と一致する（変な場所に描かれていない）
+    const [hx, hy] = v.drawn.find(([x, y]) => all.slice(1).every((f) => v.drawn.some(([a, b]) => a - x === (f.x - v.x) * 48 && b - y === (f.y - v.y) * 48))) ?? [];
+    assert.ok(hx !== undefined && hy !== undefined, `${where} 表示の位置がずれている`);
+    if (straight) all.forEach((p, i) => assert.ok(!i || Math.abs(p.x - all[i - 1].x) + Math.abs(p.y - all[i - 1].y) === 1, `${where} 一列`));
+    return v;
+  }
+  for (const size of [2, 4]) {
+    check(`仲間${size}人の列: 移動・曲がり角・引き返し・マップ移動・押し戻し`, async () => {
+      const page = await party(size, { x: 7, y: 5 });
+      await together(page, '開始', true);
+      // 町の人のすぐ横を通っても、歩数どおりに進む
+      const path = ['left', 'left', 'down', 'down', 'right', 'down', 'right', 'down', 'down'];
+      const trail = [];
+      for (const [i, d] of path.entries()) {
+        const { x, y } = await now(page);
+        trail.unshift(`${x},${y}`);
+        await walk(page, [d]);
+        const v = await together(page, `町 ${i + 1}歩目`);
+        assert.deepEqual([v.x - x, v.y - y], DIRS[d], '主人公は必ず進む');
+        if (i >= size) assert.deepEqual(v.list.map((f) => `${f.x},${f.y}`), trail.slice(0, size - 1), '通った道をなぞる');
+        if (i === 4) await shot(page, `follow${size}-town-corner`);
+      }
+      await shot(page, `follow${size}-town`);
+      for (const d of ['up', 'up', 'down', 'down', 'up']) {
+        const { x, y } = await now(page);
+        await walk(page, [d]);
+        const v = await together(page, `引き返し ${d}`);
+        assert.deepEqual([v.x - x, v.y - y], DIRS[d], '仲間がいても止まらない');
+      }
+      // 町 → 草原 → 閉じた灯台で押し戻される → 森
+      await walk(page, route(await now(page), find('town', 'E')));
+      assert.equal((await together(page, '草原へ', true)).map, 'plain');
+      await rand(page, 0.99);
+      await walk(page, route(await now(page), find('plain', 'K')));
+      await talk(page);
+      assert.equal((await together(page, '押し戻し', true)).map, 'plain');
+      await walk(page, route(await now(page), find('plain', 'F')));
+      assert.equal((await together(page, '森へ', true)).map, 'forest');
+      await walk(page, [...Array(8).fill('right'), 'up', 'up']);
+      await together(page, '森の通路', true);
+      await shot(page, `follow${size}-forest`);
+      await page.context().close();
+    });
+
+    check(`仲間${size}人の列: 再開・戦闘後・全滅後・戦闘不能`, async () => {
+      const tower = { map: 'tower', x: 6, y: 9, exp: 300, flags: { ...quest, golem: true } };
+      const page = await party(size, tower);
+      await walk(page, ['left', 'left', 'left', 'left', 'left', 'up', 'up']);
+      const before = await together(page, '灯台の通路', true);
+      // 再開: 2人は保存して読み直し、4人は同じ状態から入り直す
+      if (size === 2) {
+        const s = await saveGame(page);
+        assert.deepEqual(Object.keys(s).sort(), Object.keys(makeState()).sort(), 'セーブの項目は増えない');
+        await page.reload();
+        await page.locator('#btn-continue').tap();
+      } else await enter(page, await page.evaluate(async () => structuredClone((await import('./js/field.js')).currentState())));
+      const again = await together(page, '再開', true);
+      assert.deepEqual([again.x, again.y], [before.x, before.y]);
+      // 逃げても勝っても、並びはそのまま
+      await meet(page, 0, 'up');
+      const fought = await now(page).catch(() => null);
+      await command(page, 'run'); await settle(page);
+      await page.locator('#screen-field').waitFor();
+      assert.deepEqual((await together(page, '逃走後')).list.map((f) => [f.x, f.y]), fought.list.map((f) => [f.x, f.y]));
+      await meet(page, 0, 'up');
+      await command(page, 'auto');
+      await page.locator('.shade.talk').waitFor({ timeout: 30000 });
+      await talk(page);
+      await page.locator('#screen-field').waitFor();
+      await together(page, '勝利後');
+      // 仲間が戦闘不能でも、ついてくる
+      await page.evaluate(async () => { const s = (await import('./js/field.js')).currentState(); s.party.forEach((m, i) => { m.hp = i ? 0 : 1; }); });
+      await rand(page, 0.99);
+      await walk(page, ['up', 'down']);
+      await together(page, '戦闘不能');
+      await meet(page, 0, 'up');
+      // おまかせは前の戦闘から続いている
+      await page.locator('.shade.talk').waitFor({ timeout: 30000 });
+      await talk(page);
+      await page.locator('#screen-field').waitFor();
+      assert.equal((await together(page, '全滅後', true)).map, 'town');
+      await page.context().close();
+    });
+  }
+  check('仲間の列: 1人では出ず、ブラムの加入でついてくる', async () => {
+    const page = await open();
+    const s = makeState({ quest: false, x: 7, y: 10 });
+    await inject(page, s);
+    const list = () => page.evaluate(async () => (await import('./js/field.js')).currentFollowers());
+    assert.deepEqual(await list(), []);
+    // 依頼の前に町を出ようとして押し戻される
+    await walk(page, route(s, find('town', 'E')));
+    await talk(page);
+    await walk(page, route(await saveGame(page), find('town', 'M')));
+    await talk(page);
+    const [bram] = await list();
+    const v = await saveGame(page);
+    assert.equal(Math.abs(bram.x - v.x) + Math.abs(bram.y - v.y), 1, 'すぐ隣に加わる');
+    await shot(page, 'follow-join');
     await page.context().close();
   });
 

@@ -9,6 +9,7 @@ import { $, confirm, drawParty, say, showScreen } from './ui.js';
 import { groundTile, objectTile, walkSprite } from './sprites.js';
 import { drawFog, drawGlows, drawNight } from './light.js';
 import { playMusic, playSe } from './audio.js';
+import * as F from './followers.js';
 
 const SCALE = 3;
 const T = 16 * SCALE;
@@ -24,6 +25,8 @@ let dir = 'down';
 let held = null;       // 押し続けている方向
 let queued = null;     // 短いタップでも必ず1歩進めるための予約
 let move = null;
+let followers = [];    // 後ろを歩く仲間（表示だけ）
+let lined = [];        // 1歩前の並び。押し戻されたときに使う
 let steps = 0;         // 前回の戦闘からの歩数
 let rows = 11;
 
@@ -33,6 +36,7 @@ const HEADROOM = { forest: 0.5, tower: 1.5 };
 const mapMusic = (keep = false) => playMusic(SONG[s.map], { keep });
 
 export const currentState = () => (active ? s : null);
+export const currentFollowers = () => followers;
 
 function objective() {
   const f = s.flags;
@@ -42,6 +46,7 @@ function objective() {
   return '第1章 完　つづきは次の更新で';
 }
 export function refresh() {
+  followers = F.fit(followers, s, dir);
   drawParty($('field-status'), s);
   $('gold').textContent = `${s.gold}ルクス`;
   $('place-name').textContent = MAPS[s.map].name;
@@ -62,14 +67,16 @@ function draw(now) {
   const map = MAPS[s.map];
   const w = map.rows[0].length;
   const h = map.rows.length;
-  let px = s.x;
-  let py = s.y;
-  let frame = 0;
-  if (move) {
-    const t = Math.min(1, (now - move.t0) / STEP_MS);
-    px = move.x + (s.x - move.x) * t; py = move.y + (s.y - move.y) * t;
-    if (t < 0.6) frame = 1;
-  }
+  const t = move ? Math.min(1, (now - move.t0) / STEP_MS) : 1;
+  // from から to へ歩いている途中の位置と絵
+  const walker = (m, from, to, d) => ({
+    x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t,
+    art: walkSprite(m, d, t < 0.6 && (from.x !== to.x || from.y !== to.y) ? 1 : 0),
+  });
+  const hero = walker(P.heroOf(s), move ?? s, s, dir);
+  const { x: px, y: py } = hero;
+  // 列の後ろの人から順に重ね、主人公をいちばん手前にする
+  const walkers = [...followers.map((f) => walker(s.party[f.who], f.from, f, f.dir)).reverse(), hero];
   const camera = (p, view, size, low = 0) => (size <= view ? (size - view) / 2 : Math.max(-low, Math.min(size - view, p - (view - 1) / 2)));
   const cx = camera(px, COLS, w);
   const cy = camera(py, rows, h, HEADROOM[s.map]);
@@ -84,8 +91,6 @@ function draw(now) {
     ctx.drawImage(groundTile(at(x, y), map, x, y, SCALE), Math.round((x - cx) * T), Math.round((y - cy) * T));
   }
   // 立っている物は、奥（上）から順に重ねる。背の高い物のために下の行も見る
-  const hero = walkSprite(P.heroOf(s), dir, frame);
-  const heroRow = Math.ceil(py);
   const lights = [];
   for (let y = top; y < cy + rows + 2; y++) {
     for (let x = left; x <= cx + COLS; x++) {
@@ -95,11 +100,11 @@ function draw(now) {
       if (art) place(art, x, y);
       if (ch !== 'C' || !opened) lights.push([ch, x - cx, y - cy]);
     }
-    if (y === heroRow) {
-      const [hx, hy] = [Math.round((px - cx) * T), Math.round((py - cy) * T)];
+    for (const p of walkers.filter((k) => Math.ceil(k.y) === y).sort((a, b) => a.y - b.y)) {
+      const [hx, hy] = [Math.round((p.x - cx) * T), Math.round((p.y - cy) * T)];
       ctx.fillStyle = '#05070e66';
       ctx.fillRect(hx + 9, hy + T - 6, T - 18, 6);
-      ctx.drawImage(hero, hx, hy + T - hero.height * SCALE - 2, hero.width * SCALE, hero.height * SCALE);
+      ctx.drawImage(p.art, hx, hy + T - p.art.height * SCALE - 2, p.art.width * SCALE, p.art.height * SCALE);
     }
   }
   // 火が戻ると、町と草原の霧は晴れる
@@ -129,6 +134,8 @@ function step(next, now) {
   if (isWalkable(ch)) {
     move = { x: s.x, y: s.y, t0: now };
     s.x += dx; s.y += dy;
+    lined = followers;
+    followers = F.follow(followers, move, { x: s.x, y: s.y });
   } else run(() => touch(ch, s.x + dx, s.y + dy));
 }
 
@@ -161,7 +168,7 @@ function arrive() {
 
 async function leave(exit, ch) {
   stopInput();
-  const stepBack = () => { const [dx, dy] = DIRS[dir]; s.x -= dx; s.y -= dy; };
+  const stepBack = () => { const [dx, dy] = DIRS[dir]; s.x -= dx; s.y -= dy; followers = lined; };
   if (s.map === 'town' && !s.flags.quest) {
     stepBack();
     await say('町の外は 霧が深い。\nまずは 町長に 話を聞こう。');
@@ -175,6 +182,7 @@ async function leave(exit, ch) {
   if (ch === 'K') await say({ text: '灯のカギが あたたかく光り、扉が 開いた。', se: 'chest' });
   s.map = exit.to;
   [s.x, s.y] = exit.at;
+  followers = F.line(s, dir);
   steps = 0;
   playSe('move');
   mapMusic();
@@ -189,6 +197,7 @@ async function fight(foeIds) {
   if (result === 'lose') {
     P.defeat(s);
     dir = 'down';
+    followers = F.line(s, dir);
     saveNow(s, true);
   }
   if (result === 'win' && foeIds[0] === 'golem') {
@@ -338,6 +347,7 @@ export function enterField(state, h) {
   if (!ready) { setupInput(); ready = true; }
   s = state; hooks = h;
   dir = 'down'; move = null; steps = 0;
+  followers = F.line(s, dir);
   stopInput();
   showScreen('field');
   mapMusic();
