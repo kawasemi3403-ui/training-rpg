@@ -43,6 +43,7 @@ export function attackType(m, action) {
 // 図鑑で判明している範囲だけで相性の表示を返す。未判明なら '？'
 export function knownLabel(s, foeId, { kind, el }) {
   const known = s.dex[foeId]?.known ?? [];
+  if (known.includes(kind) && factor(foeId, kind) === 0) return '効かない';
   if (!known.includes(kind) || (el && !known.includes(el))) return '？';
   return affinityLabel(affinity(foeId, kind, el)) || 'ふつう';
 }
@@ -59,7 +60,7 @@ export function createBattle(s, foeIds) {
     return {
       id, name: e.name + (count[id] > 1 ? 'ＡＢＣＤ'[used[id] - 1] : ''),
       hp: e.hp, maxHp: e.hp, atk: e.atk, def: e.def, mag: e.mag, spd: e.spd,
-      poison: false, frozen: false, crushed: false, charging: false, enraged: false, turn: 0,
+      poison: false, frozen: false, crushed: false, dulled: false, charging: false, enraged: false, turn: 0,
     };
   });
   return {
@@ -150,10 +151,11 @@ export function act(s, b, i, action, rng) {
     const mult = factor(f.id, key);
     learn(s, f.id, [key]);
     if (mult === 0) { log(`${f.name}に ${STATUSES[key]}は 効かない。`); return; }
-    if ((key === 'poison' && f.poison) || (key === 'crush' && f.crushed) || rng() >= chance * mult) return;
+    if ((key === 'poison' && f.poison) || (key === 'crush' && f.crushed) || (key === 'dull' && f.dulled) || rng() >= chance * mult) return;
     if (key === 'poison') { f.poison = true; log(`${f.name}は 毒に おかされた！`, { se: 'poison' }); }
     if (key === 'freeze') { f.frozen = true; log(`${f.name}は 動きを 止められた！`, { se: 'ice' }); }
     if (key === 'crush') { f.crushed = true; f.def = Math.floor(f.def / 2); log(`${f.name}の 守りが 下がった！`, { se: 'crit' }); }
+    if (key === 'dull') { f.dulled = true; f.atk = Math.floor(f.atk * 0.8); f.mag = Math.floor(f.mag * 0.8); log(`${f.name}の 攻めが 弱まった！`, { se: 'dark' }); }
   };
   const foesFor = (target) => (target === 'enemies' ? livingFoes(b) : [pickTarget(b.foes, action.target)]);
   const support = (results, revive) => {
@@ -193,6 +195,11 @@ export function act(s, b, i, action, rng) {
         learn(s, f.id, [...Object.keys(KINDS), ...Object.keys(ELEMENTS), ...Object.keys(STATUSES)]);
         log(`${f.name}　HP ${f.hp}/${f.maxHp}`, { se: 'light' });
         log(describeAffinity(f.id));
+      }
+      if (sk.type === 'hex') {
+        const before = events.length;
+        for (const f of foesFor(sk.target)) afflict(f, sk.status);
+        if (events.length === before) log('しかし うまく かからなかった。', { se: 'bad' });
       }
       if (sk.type === 'phys' || sk.type === 'magic') {
         const type = attackType(m, action);
@@ -265,15 +272,53 @@ export function foeAct(s, b, i, rng) {
     return hurt(m, vary(physBase(f.atk * rate, stats(m).def), rng) * cut);
   };
   const magic = (m, rate, el) => hurt(m, vary(f.mag * rate, rng), el);
+  const sicken = (m) => { if (m.hp > 0 && !m.poison) { m.poison = true; log(`${nameOf(s, m)}は 毒に おかされた！`, { se: 'poison' }); } };
+  // データで書かれた行動（enemies.js の moves）
+  const perform = (mv) => {
+    if (mv.kind === 'charge') { f.release = mv.release; charge(`${f.name}${mv.text}`); return; }
+    log(`${f.name}${mv.text}`, { fx: 'act', side: 'foe', i, se: mv.se });
+    if (mv.kind === 'heal') {
+      const t = livingFoes(b).reduce((a, c) => (c.hp / c.maxHp < a.hp / a.maxHp ? c : a));
+      const n = Math.min(t.maxHp - t.hp, Math.floor(t.maxHp * mv.rate));
+      t.hp += n;
+      log(`${t.name}の 傷が ${n} ふさがった。`, { fx: 'heal', side: 'foe', i: b.foes.indexOf(t), n });
+      return;
+    }
+    for (const m of mv.all ? alive(s.party) : [null]) for (let h = 0; h < (mv.hits ?? 1) && alive(s.party).length; h++) {
+      const target = m ?? aim();
+      if (mv.kind === 'magic') magic(target, mv.rate, mv.el); else phys(mv.rate, target);
+      if (mv.poison && rng() < mv.poison) sicken(target);
+    }
+  };
   const charge = (text) => { f.charging = true; log(text, { se: 'charge' }); log('大きな攻撃が 来そうだ……！'); };
 
   const turn = () => {
     if (f.frozen) { f.frozen = false; log(`${f.name}は 動けない！`); return; }
     if (f.charging) {
       f.charging = false;
+      if (f.release) { perform(f.release); return; }
       log(ai === 'nox' ? `${f.name}の 大霧くらい！` : `${f.name}の 渾身の体当たり！`, { fx: 'act', side: 'foe', i });
       phys(1.6);
       return;
+    }
+    if (ai === 'moves') {
+      const { moves, rage } = ENEMIES[f.id];
+      if (rage && !f.enraged && f.hp <= f.maxHp * rage.at) {
+        f.enraged = true;
+        // それまでに受けた弱体もはね返す
+        const base = ENEMIES[f.id];
+        Object.assign(f, { atk: Math.floor(base.atk * rage.up), mag: Math.floor(base.mag * rage.up), def: base.def, dulled: false, crushed: false });
+        log(`${f.name}${rage.text}`, { se: 'charge' });
+        return;
+      }
+      let r = rng();
+      for (const mv of moves) {
+        if (mv.rage && !f.enraged) continue;
+        if (mv.every) { if (f.turn % mv.every !== mv.at % mv.every) continue; perform(mv); return; }
+        // 傷ついた仲間がいなければ、回復は選ばない
+        if (mv.kind === 'heal' && !livingFoes(b).some((t) => t.hp < t.maxHp * 0.7)) continue;
+        if ((r -= mv.p) < 0) { perform(mv); return; }
+      }
     }
     if (ai === 'charge' && rng() < 0.28) { charge(`${f.name}は 力をためている。`); return; }
     if (ai === 'golem') {
@@ -351,8 +396,11 @@ export function claimVictory(s, b) {
   return { exp, gold, jp, ups, jobUps: gainJp(heroOf(s), jp) };
 }
 
-// 「おまかせ」の行動。いちばん弱っている敵を通常攻撃する
-export function autoAction(b) {
-  const target = b.foes.reduce((best, f, i) => (f.hp > 0 && (best < 0 || f.hp < b.foes[best].hp) ? i : best), -1);
-  return { type: 'attack', target };
+// 「おまかせ」の行動。いちばん弱っている敵を通常攻撃する。
+// s と i を渡すと、効かないと判明している敵を避ける。効く相手がいなければ null を返す
+export function autoAction(b, s = null, i = 0) {
+  const type = s && attackType(s.party[i], { type: 'attack' });
+  const useless = (f) => type && knownLabel(s, f.id, type) === '効かない';
+  const target = b.foes.reduce((best, f, k) => (f.hp > 0 && !useless(f) && (best < 0 || f.hp < b.foes[best].hp) ? k : best), -1);
+  return target < 0 ? null : { type: 'attack', target };
 }

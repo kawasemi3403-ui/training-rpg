@@ -6,7 +6,7 @@ import {
 import { COMMON_SKILLS, SKILLS } from './data/skills.js';
 import { GEAR, GEAR_MAX, SLOTS } from './data/gear.js';
 import { GOLD_MAX, ITEMS, ITEM_MAX } from './data/items.js';
-import { MAPS } from './maps.js';
+import { FLAGS, MAPS } from './maps.js';
 
 export const STAT_KEYS = ['atk', 'def', 'mag', 'spd'];
 
@@ -20,7 +20,7 @@ export function newState(name, job) {
   const s = {
     v: 2, name, gold: 30,
     items: { ...Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0])), herb: 2 },
-    gear: {}, flags: { quest: false, golem: false, boss: false }, chests: [],
+    gear: {}, flags: Object.fromEntries(FLAGS.map((k) => [k, false])), chests: [],
     map: 'town', x, y, inn: 'town', battles: 0, time: 0, dex: {}, party: [hero],
   };
   fullHeal(s);

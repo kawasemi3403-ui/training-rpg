@@ -222,7 +222,13 @@ function battleNote(s, b, i, action, desc) {
 async function chooseAction(s, b, i) {
   const m = s.party[i];
   for (;;) {
-    if (auto) return C.autoAction(b);
+    if (auto) {
+      const action = C.autoAction(b, s, i);
+      if (action) return action;
+      auto = false;
+      showOptions();
+      print('武器は 効かないようだ。別の手を 選ぼう。');
+    }
     print(`${P.nameOf(s, m)}は どうする？`);
     setCommands(true);
     const cmd = await waitCommand();
@@ -252,7 +258,7 @@ async function chooseAction(s, b, i) {
   }
 }
 
-const battleSong = (b) => (b.foes.some((f) => f.id === 'nox') ? 'lastboss' : b.boss ? 'boss' : 'battle');
+const battleSong = (b) => b.foes.map((f) => ENEMIES[f.id].song).find(Boolean) ?? (b.boss ? 'boss' : 'battle');
 
 // 'win' / 'lose' / 'run' を返す
 export async function runBattle(s, foeIds) {

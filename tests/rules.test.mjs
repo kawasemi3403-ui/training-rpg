@@ -2,14 +2,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { COMPANIONS, EXP_TABLE, JOBS, JP_TABLE } from '../js/data/jobs.js';
-import { SKILLS } from '../js/data/skills.js';
+import { SKILLS, TRAITS } from '../js/data/skills.js';
 import { GEAR } from '../js/data/gear.js';
 import { ITEMS } from '../js/data/items.js';
 import { ENEMIES } from '../js/data/enemies.js';
 import * as P from '../js/party.js';
 import * as C from '../js/combat.js';
 import { validate } from '../js/save.js';
-import { makeState, master, mid, partyOfFour, seeded } from './helpers.mjs';
+import { MAPS } from '../js/maps.js';
+import { advance, makeState, master, mid, partyOfFour, seeded } from './helpers.mjs';
 
 const countAll = (s) => Object.fromEntries(Object.keys(GEAR).map((id) => [id, P.ownedGear(s, id)]));
 // 相性だけを差し替えた敵で fn を実行する
@@ -24,11 +25,11 @@ const useOf = (id, target = 0) => ({ type: 'item', id, target });
 
 // ---- 成長と職業 ----
 test('全職業・全仲間がレベルごとに育ち、最大30まで上がる', () => {
-  for (const m of [...Object.keys(JOBS).map((job) => makeState({ job }).party[0]), makeState().party[1]]) {
+  for (const m of [...Object.keys(JOBS).map((job) => makeState({ job }).party[0]), ...partyOfFour(makeState()).party.slice(1)]) {
     const ups = P.gainExp(m, EXP_TABLE.at(-1));
     assert.equal(m.lv, 30);
     assert.equal(ups.length, 29);
-    for (const u of ups) for (const k of ['maxHp', 'maxMp', 'atk', 'def']) assert.ok(u.diff[k] >= 1 || m.id === 'bram', `${m.id} ${k}`);
+    for (const u of ups) for (const k of ['maxHp', 'maxMp', 'atk', 'def']) assert.ok(u.diff[k] >= 1 || k === 'maxMp', `${m.id} ${k}`);
     assert.equal(P.expToNext(m), null);
   }
 });
@@ -154,11 +155,12 @@ test('職業を増やしても、データと解放だけで動く', () => {
 
 // ---- 装備と店 ----
 test('全装備×全職業・全仲間で、装備できるかと理由が一致する', () => {
-  const members = [...Object.keys(JOBS).map((job) => makeState({ job }).party[0]), makeState().party[1]];
+  const members = [...Object.keys(JOBS).map((job) => makeState({ job }).party[0]), ...partyOfFour(makeState()).party.slice(1)];
+  assert.equal(members.length, 7);
   for (const m of members) for (const [id, g] of Object.entries(GEAR)) {
     const ok = g.who.includes(m.id) || g.who.includes(m.job);
-    const s = makeState({ job: m.job ?? 'sword' });
-    const who = m.id === 'hero' ? s.party[0] : s.party[1];
+    const s = partyOfFour(makeState({ job: m.job ?? 'sword' }));
+    const who = s.party.find((p) => p.id === m.id);
     P.addGear(s, id);
     const before = structuredClone(s);
     assert.equal(P.gearProblem(who, id) === null, ok, `${m.id} ${m.job} ${id}`);
@@ -275,7 +277,7 @@ test('図鑑: 当てた分だけ判明し、見きわめるとすべて判明す
   assert.equal(C.knownLabel(s, 'jelly', { kind: 'phys' }), '？');
   assert.deepEqual(s.dex.puru.known, []);
   const { events } = C.act(s, b, 1, cast('scan', 1), mid);
-  assert.equal(s.dex.puru.known.length, 10);
+  assert.equal(s.dex.puru.known.length, Object.keys(TRAITS).length);
   assert.match(events.at(-1).text, /弱点：雷/);
   assert.equal(C.knownLabel(s, 'puru', { kind: 'phys' }), 'ふつう');
   C.claimVictory(s, b);
@@ -409,8 +411,9 @@ test('どの編成・職業・行動でも値を壊さず、4人対4体まで必
   for (const job of Object.keys(JOBS)) for (let n = 0; n < 250; n++) {
     const s = makeState({ job, exp: EXP_TABLE[n % 30] });
     if (n % 2) partyOfFour(s);
+    for (const j of Object.keys(JOBS)) P.unlockJob(s, j);
     for (const j of Object.keys(JOBS)) master(P.heroOf(s), j);
-    P.setSub(P.heroOf(s), P.subChoices(P.heroOf(s))[n % 12].id);
+    P.setSub(P.heroOf(s), P.subChoices(P.heroOf(s))[n % (6 * (Object.keys(JOBS).length - 1))].id);
     for (const k of Object.keys(s.items)) s.items[k] = 5;
     const b = C.createBattle(s, Array.from({ length: 1 + (n % 4) }, (_, i) => ids[(n + i * 5) % ids.length]));
     const acts = [{ type: 'attack' }, { type: 'run' }, ...Object.keys(SKILLS).map((id) => ({ type: 'skill', id })), ...Object.keys(ITEMS).map((id) => ({ type: 'item', id }))];
@@ -430,5 +433,110 @@ test('どの編成・職業・行動でも値を壊さず、4人対4体まで必
       for (const f of b.foes) assert.ok(Number.isInteger(f.hp) && f.hp >= 0 && f.hp <= f.maxHp);
     }
     assert.ok(b.result, `${job} ${n}`);
+  }
+});
+
+// ---- 第2・3章 ----
+test('攻め低下は攻撃と魔力を下げ、重ならず、効かない相手には効かない', () => {
+  const s = partyOfFour(makeState({ exp: 3600 }));
+  const shino = s.party.findIndex((m) => m.id === 'shino');
+  const b = C.createBattle(s, ['lamp', 'pick']);
+  const { events } = C.act(s, b, shino, cast('daze'), () => 0.1);
+  assert.equal(events.filter((e) => /攻めが 弱まった/.test(e.text)).length, 2, '敵全体に効く');
+  for (const f of b.foes) assert.deepEqual([f.atk, f.mag, f.hp], [Math.floor(ENEMIES[f.id].atk * 0.8), Math.floor(ENEMIES[f.id].mag * 0.8), f.maxHp]);
+  assert.match(C.act(s, b, shino, cast('daze'), () => 0.1).events.at(-1).text, /うまく かからなかった/, '重ねて下がらない');
+  C.act(s, b, shino, cast('unravel'), () => 0.1);
+  assert.equal(b.foes[1].crushed, true);
+  assert.equal(b.foes[0].crushed, false, 'カンテラの守りは下がらない');
+});
+
+test('データで書いた敵の行動: 溜め・全体・毒・回復・後半の変化', () => {
+  const setup = (id, ids = [id]) => { const s = partyOfFour(makeState({ exp: 6000 })); s.party.forEach((m) => { m.hp = P.stats(m).maxHp; }); return [s, C.createBattle(s, ids)]; };
+  const hurt = (s) => s.party.filter((m) => m.hp < P.stats(m).maxHp).length;
+  // ウタカタは2番目の行動で必ず溜め、次の番に味方全体へ放つ
+  let [s, b] = setup('uta');
+  const turns = [];
+  for (let i = 0; i < 3; i++) { s.party.forEach((m) => { m.hp = P.stats(m).maxHp; }); turns.push([C.foeAct(s, b, 0, () => 0.99).events.map((e) => e.text).join(), b.foes[0].charging, hurt(s)]); }
+  assert.match(turns[1][0], /息を 吸いこんだ/);
+  assert.deepEqual(turns[1].slice(1), [true, 0]);
+  assert.match(turns[2][0], /大うねり/);
+  assert.deepEqual(turns[2].slice(1), [false, 4]);
+  // 体力が半分を切ると一度だけ変化し、力が増す
+  b.foes[0].hp = Math.floor(b.foes[0].maxHp * 0.4);
+  const before = b.foes[0].atk;
+  assert.match(C.foeAct(s, b, 0, () => 0.99).events[0].text, /悲鳴に 変わった/);
+  assert.ok(b.foes[0].atk > before);
+  assert.doesNotMatch(C.foeAct(s, b, 0, () => 0.99).events[0].text, /悲鳴に 変わった/);
+  // 藻がらみは毒を与え、ろうそくは傷ついた仲間だけを治す
+  [s, b] = setup('kelp');
+  C.foeAct(s, b, 0, () => 0.1);
+  assert.equal(s.party.filter((m) => m.poison).length, 1);
+  [s, b] = setup('candle', ['bell', 'candle']);
+  assert.doesNotMatch(C.foeAct(s, b, 1, () => 0.1).events[0].text, /てらした/);
+  b.foes[0].hp = 10;
+  assert.match(C.foeAct(s, b, 1, () => 0.1).events[0].text, /てらした/);
+  assert.equal(b.foes[0].hp, 10 + Math.floor(b.foes[0].maxHp * 0.25));
+});
+
+test('おまかせは、効かないと分かった敵を避け、効く相手がいなければ手を止める', () => {
+  const s = partyOfFour(makeState({ exp: 3600 }));
+  const b = C.createBattle(s, ['veil', 'drown']);
+  assert.equal(C.autoAction(b, s, 0).target, 0, '判明するまでは体力の少ない敵を狙う');
+  C.act(s, b, 0, attack, mid);
+  assert.equal(b.foes[0].hp, b.foes[0].maxHp);
+  assert.equal(C.autoAction(b, s, 0).target, 1);
+  b.foes[1].hp = 0;
+  assert.equal(C.autoAction(b, s, 0), null);
+});
+
+test('物理無効の敵は、MPがなくても、だれの手でも道具で倒せる', () => {
+  for (const [id, pot, exp] of [['veil', 'firepot', 1440], ['haze', 'lightpot', 2920]]) for (let i = 0; i < 4; i++) {
+    const s = partyOfFour(makeState({ exp }));
+    for (const m of s.party) m.mp = 0;
+    s.items[pot] = 9;
+    const b = C.createBattle(s, [id]);
+    let used = 0;
+    while (!b.result) { assert.ok(C.act(s, b, i, useOf(pot), mid).events); used++; }
+    assert.ok(used <= 3, `${id} に ${used} 個`);
+  }
+});
+
+test('仲間は主人公のレベルに合わせて加わり、自分の装備と特技を持つ', () => {
+  for (const exp of [420, 1440, 3600]) {
+    const s = advance(makeState({ exp }), 'shino');
+    assert.deepEqual(s.party.map((m) => m.id), ['hero', 'bram', 'yuzuri', 'shino']);
+    for (const m of s.party) assert.equal(m.lv, P.heroOf(s).lv);
+    for (const m of s.party.slice(1)) for (const id of Object.values(m.equip)) if (id) assert.equal(P.gearProblem(m, id), null);
+    assert.ok(P.skillsOf(s.party[2]).includes('mend') && P.skillsOf(s.party[3]).includes('cinder'));
+    assert.ok(P.changeJob(s, 'ranger'));
+    assert.ok(P.setSub(P.heroOf(s), 'heal'), '新しい職業でも特技を付け替えられる');
+    assert.ok(validate(s));
+  }
+  // ユズリの全体回復は味方全体に効く
+  const s = advance(makeState({ exp: 1440 }), 'shino');
+  s.party.forEach((m) => { m.hp = 10; });
+  const b = C.createBattle(s, ['gull']);
+  C.act(s, b, 2, cast('tide'), mid);
+  assert.ok(s.party.every((m) => m.hp > 10));
+});
+
+test('出現する編成は、どれも4人で最後まで戦える', () => {
+  const rng = seeded(31);
+  for (const [map, m] of Object.entries(MAPS)) for (const [ids] of m.foes ?? []) for (const job of Object.keys(JOBS)) {
+    const s = advance(makeState({ exp: 6000, gold: 9999 }), 'shino');
+    P.changeJob(s, job);
+    for (const id of MAPS.kamadori.shop.gear) P.addGear(s, id);
+    for (const m of s.party) P.equipBest(s, m);
+    P.fullHeal(s);
+    const b = C.createBattle(s, ids);
+    for (let guard = 0; !b.result && guard < 400; guard++) {
+      const u = C.nextActor(s, b, rng);
+      if (u.side === 'foe') { C.foeAct(s, b, u.i, rng); continue; }
+      s.items.firepot = 9; s.items.lightpot = 9;
+      const live = b.foes.findIndex((f) => f.hp > 0);
+      const a = C.autoAction(b, s, u.i) ?? useOf(ENEMIES[b.foes[live].id].aff.fire > 0 ? 'firepot' : 'lightpot', live);
+      assert.ok(C.act(s, b, u.i, a, rng).events, `${map} ${ids}`);
+    }
+    assert.equal(b.result, 'win', `${map} ${ids} ${job}`);
   }
 });

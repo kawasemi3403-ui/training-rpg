@@ -8,6 +8,7 @@ import { importMenu, oldNews, saveNow, soundMenu } from './menus.js';
 import { $, confirm, el, isOverlayOpen, say, showScreen } from './ui.js';
 import { jobSprite, vistaSprite } from './sprites.js';
 import { initAudio, playMusic } from './audio.js';
+import { CHAPTERS } from './story.js';
 
 const hooks = { title: showTitle, ending: showEnding };
 let job = 'sword';
@@ -60,7 +61,14 @@ async function resumeOld(state) {
   await say(oldNews(state));
 }
 
-function showEnding(s) {
+// 章の区切り。続きへ進むか、タイトルへ戻る
+function showEnding(s, chapter) {
+  const c = CHAPTERS[chapter];
+  const ctx = $('ending-art').getContext('2d');
+  ctx.drawImage(vistaSprite(chapter), 0, 0);
+  $('ending-title').textContent = c.title;
+  $('ending-story').replaceChildren(...c.lines.map((t) => el('p', { textContent: t })), el('p', { className: 'note', textContent: `${c.name}。${c.next}` }));
+  $('btn-ending').onclick = () => enterField(s, hooks);
   const min = Math.floor(s.time / 60);
   const rows = [['旅人', `${s.name}（${P.roleName(P.heroOf(s))}）`], ['レベル', P.heroOf(s).lv], ['勝った戦い', `${s.battles}回`], ['旅の時間', `${min}分${s.time % 60}秒`]];
   $('ending-stats').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
@@ -78,7 +86,7 @@ for (const id of START_JOBS) {
   b.addEventListener('click', () => selectJob(id));
   $('job-list').append(b);
 }
-for (const [id, lit] of [['title-art', false], ['ending-art', true]]) $(id).getContext('2d').drawImage(vistaSprite(lit), 0, 0);
+$('title-art').getContext('2d').drawImage(vistaSprite(0), 0, 0);
 
 $('btn-new').addEventListener('click', newGame);
 $('btn-continue').addEventListener('click', () => {
@@ -94,7 +102,7 @@ $('btn-title-import').addEventListener('click', async () => {
 $('btn-sound').addEventListener('click', soundMenu);
 $('btn-start').addEventListener('click', start);
 $('btn-create-back').addEventListener('click', showTitle);
-$('btn-ending').addEventListener('click', showTitle);
+$('btn-ending-title').addEventListener('click', showTitle);
 
 setInterval(() => {
   const s = currentState();

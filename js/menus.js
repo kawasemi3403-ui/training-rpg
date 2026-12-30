@@ -48,7 +48,7 @@ const vitals = (m) => { const st = P.stats(m); return `HP ${m.hp}/${st.maxHp}　
 // ---- 店 ----
 export async function inn(s, onChange) {
   const price = P.innPrice(s);
-  const ok = await confirm('宿屋「ほしあかり」', `ひと晩 ${price}ルクスです。休んでいかれますか？\n所持金 ${s.gold}ルクス`, '泊まる', 'やめる');
+  const ok = await confirm(`宿屋「${MAPS[s.map].shop.inn}」`, `ひと晩 ${price}ルクスです。休んでいかれますか？\n所持金 ${s.gold}ルクス`, '泊まる', 'やめる');
   if (!ok) return;
   if (!P.stayInn(s)) { await say({ text: 'ルクスが 足りないようです。', se: 'bad' }, '宿の主人'); return; }
   onChange();
@@ -69,11 +69,12 @@ function shopNote(s, id) {
   return lines.join('\n');
 }
 export async function gearShop(s, onChange) {
+  const { gear: stock, gearName } = MAPS[s.map].shop;
   for (;;) {
-    const slot = await menu('装備屋「つちおと」', Object.entries(SLOTS).map(([k, name]) => ({ label: name, value: k })), { body: `所持金 ${s.gold}ルクス` });
+    const slot = await menu(`装備屋「${gearName}」`, Object.entries(SLOTS).map(([k, name]) => ({ label: name, value: k })), { body: `所持金 ${s.gold}ルクス` });
     if (!slot) return;
     for (;;) {
-      const id = await menu(SLOTS[slot], Object.keys(GEAR).filter((k) => GEAR[k].slot === slot && GEAR[k].price > 0).map((k) => {
+      const id = await menu(SLOTS[slot], stock.filter((k) => GEAR[k].slot === slot).map((k) => {
         const why = P.buyGearProblem(s, k);
         const own = P.ownedGear(s, k);
         return { label: `${GEAR[k].name}　${GEAR[k].price}ルクス${own ? `　所持${own}` : ''}`, note: shopNote(s, k) + (why ? `\n※${why}` : ''), value: k, disabled: !!why };
@@ -93,9 +94,10 @@ export async function gearShop(s, onChange) {
 }
 
 export async function itemShop(s, onChange) {
+  const { items: stock, itemName } = MAPS[s.map].shop;
   for (;;) {
-    const id = await menu('道具屋「こもれび」', Object.entries(ITEMS).map(([k, it]) => ({
-      label: `${it.name}　${it.price}ルクス`, note: `${it.desc}　所持 ${s.items[k]}`, value: k, disabled: s.gold < it.price || s.items[k] >= ITEM_MAX,
+    const id = await menu(`道具屋「${itemName}」`, stock.map((k) => ({
+      label: `${ITEMS[k].name}　${ITEMS[k].price}ルクス`, note: `${ITEMS[k].desc}　所持 ${s.items[k]}`, value: k, disabled: s.gold < ITEMS[k].price || s.items[k] >= ITEM_MAX,
     })), { body: `所持金 ${s.gold}ルクス` });
     if (!id) return;
     if (P.buyItem(s, id)) { onChange(); playSe('buy'); toast(`${ITEMS[id].name}を 買いました`); }

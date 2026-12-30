@@ -111,6 +111,87 @@ export const SONGS = {
       { inst: 'bass', vol: 0.18, octave: 2, chords: 'D A Bm G D G A A Bm F#m G D Em D A D', pattern: '0 . . 2' },
     ],
   },
+  // ---- 第2章 ----
+  harbor: { // 港町。船をゆらすような、くり返しの低音
+    bpm: 76,
+    tracks: [
+      { inst: 'flute', vol: 0.22, notes: `D5:6 Bb4:2 G4:4 Bb4:4 | C5:6 Eb5:2 G4:8 | F4:4 Bb4:4 D5:6 C5:2 | A4:12 -:4 |
+        D5:6 F5:2 G5:4 D5:4 | Eb5:4 D5:4 C5:8 | A4:4 C5:4 F#4:4 A4:4 | G4:12 -:4 |
+        Bb4:4 D5:4 F5:6 G5:2 | F5:4 C5:4 A4:8 | G4:4 Bb4:4 Eb5:6 D5:2 | D5:12 -:4 |
+        C5:4 Eb5:4 G5:6 F5:2 | D5:4 Bb4:4 G4:8 | A4:6 Bb4:2 C5:4 F#4:4 | G4:16` },
+      { inst: 'harp', vol: 0.14, octave: 3, chords: 'Gm Cm Bb F Gm Cm D Gm Bb F Eb Bb Cm Gm D Gm', pattern: '0 2 4 2 1 2 4 2' },
+      { inst: 'string', vol: 0.06, octave: 3, chords: 'Gm Cm Bb F Gm Cm D Gm Bb F Eb Bb Cm Gm D Gm', pattern: '02', hold: true },
+      { inst: 'bass', vol: 0.19, octave: 2, chords: 'Gm Cm Bb F Gm Cm D Gm Bb F Eb Bb Cm Gm D Gm', pattern: '0 . . 2' },
+    ],
+  },
+  coast: { // 浜。重い足どりと、遠い鐘
+    bpm: 92, drums: 'k.....h.t...h...',
+    tracks: [
+      { inst: 'lead', vol: 0.11, notes: `G4:6 A4:2 C5:8 | Bb4:4 G4:4 D5:8 | C5:3 D5:1 Eb5:4 D5:4 Bb4:4 | A4:12 -:4 |
+        G4:4 C5:4 Eb5:6 F5:2 | G5:6 F5:2 D5:8 | Eb5:4 C5:4 Ab4:4 C5:4 | D5:12 -:4 |
+        G5:6 Eb5:2 C5:8 | F5:6 D5:2 Bb4:8 | Eb5:4 D5:2 C5:2 Ab4:8 | G4:8 B4:8 |
+        C5:4 D5:4 Eb5:4 G5:4 | F5:4 Eb5:4 C5:8 | D5:6 C5:2 B4:4 G4:4 | C5:12 -:4` },
+      { inst: 'string', vol: 0.08, octave: 3, chords: 'Cm Gm Cm D Cm G Ab G Cm Bb Ab G Cm Fm G Cm', pattern: '012', hold: true },
+      { inst: 'harp', vol: 0.08, octave: 4, chords: 'Cm Gm Cm D Cm G Ab G Cm Bb Ab G Cm Fm G Cm', pattern: '. 2 1 . 0 . 1 .' },
+      { inst: 'bass', vol: 0.23, octave: 2, chords: 'Cm Gm Cm D Cm G Ab G Cm Bb Ab G Cm Fm G Cm', pattern: '0 . 0 . 2 . 0 .' },
+    ],
+  },
+  chapel: { // 沈んだ礼拝堂。水に沈む歌声
+    bpm: 54,
+    tracks: [
+      { inst: 'flute', vol: 0.15, notes: `F#4:8 A4:4 C#5:4 | D5:6 C#5:2 B4:8 | A4:4 B4:4 G4:8 | F#4:12 -:4 |
+        B4:8 D5:4 F#5:4 | E5:6 D5:2 C#5:8 | D5:4 A#4:4 C#5:4 F#4:4 | B4:12 -:4` },
+      { inst: 'organ', vol: 0.045, octave: 3, chords: 'F#m Bm G F#m Bm A F# Bm', pattern: '012', hold: true },
+      { inst: 'bell', vol: 0.12, octave: 4, chords: 'F#m Bm G F#m Bm A F# Bm', pattern: '. . . 2 . 1 . 0' },
+      { inst: 'bass', vol: 0.15, octave: 2, chords: 'F#m Bm G F#m Bm A F# Bm', pattern: '0 .' },
+    ],
+  },
+  // ---- 第3章 ----
+  mill: { // 鉱山の町。槌の音に合わせた、かわいた歌
+    bpm: 88, drums: 'k...h.t.k...h...',
+    tracks: [
+      { inst: 'harp', vol: 0.2, notes: `E4:3 G4:1 A4:4 B4:4 A4:4 | G4:4 E4:4 D4:8 | E4:3 G4:1 A4:4 C5:4 B4:4 | A4:12 -:4 |
+        B4:3 D5:1 E5:4 D5:4 B4:4 | A4:4 G4:4 E4:8 | F4:4 A4:4 G4:4 D4:4 | E4:12 -:4 |
+        C5:4 B4:2 A4:2 G4:8 | D5:4 C5:2 B4:2 A4:8 | B4:4 E5:4 D5:4 G4:4 | A4:12 -:4 |
+        C5:4 E5:4 D5:4 C5:4 | B4:4 G4:4 E4:8 | F4:4 G4:4 A4:4 B4:4 | E4:16` },
+      { inst: 'string', vol: 0.065, octave: 3, chords: 'Em G Am Am Em Em F Em C D G Am Am Em F Em', pattern: '02', hold: true },
+      { inst: 'bass', vol: 0.22, octave: 2, chords: 'Em G Am Am Em Em F Em C D G Am Am Em F Em', pattern: '0 . 2 . 0 0 2 .' },
+    ],
+  },
+  valley: { // 谷。追い立てるような歩み
+    bpm: 112, drums: 'k..hs..hk.khs..h',
+    tracks: [
+      { inst: 'lead', vol: 0.12, notes: `F#5:4 E5:2 D5:2 B4:8 | D5:3 E5:1 F#5:4 A5:8 | G5:4 F#5:2 E5:2 D5:4 B4:4 | C#5:12 F#4:4 |
+        B4:4 D5:4 F#5:6 G5:2 | A5:4 F#5:4 D5:8 | E5:4 G5:4 F#5:4 C#5:4 | B4:12 -:4 |
+        G5:6 F#5:2 E5:4 B4:4 | F#5:6 E5:2 D5:4 A4:4 | E5:4 F#5:4 G5:4 B5:4 | A#5:8 F#5:8 |
+        B5:6 A5:2 F#5:8 | G5:6 F#5:2 D5:8 | E5:4 D5:4 C#5:4 A#4:4 | B4:12 -:4` },
+      { inst: 'string', vol: 0.075, octave: 3, chords: 'Bm D G F# Bm D F# Bm Em D Em F# Bm G F# Bm', pattern: '012', hold: true },
+      { inst: 'harp', vol: 0.08, octave: 4, chords: 'Bm D G F# Bm D F# Bm Em D Em F# Bm G F# Bm', pattern: '0 . 1 2 . 1 0 .' },
+      { inst: 'bass', vol: 0.25, octave: 2, chords: 'Bm D G F# Bm D F# Bm Em D Em F# Bm G F# Bm', pattern: '0 0 . 0 2 . 0 2' },
+    ],
+  },
+  mine: { // 廃坑。遠くで回り続ける機械
+    bpm: 64, drums: 'k.......t.....h.',
+    tracks: [
+      { inst: 'bell', vol: 0.15, notes: `Bb4:8 A4:4 F4:4 | G4:12 -:4 | Bb4:4 Db5:4 C5:8 | A4:8 F4:8 |
+        Bb4:4 F5:4 Eb5:8 | Db5:6 C5:2 Ab4:8 | Gb4:4 Bb4:4 A4:8 | Bb4:12 -:4` },
+      { inst: 'string', vol: 0.1, octave: 2, chords: 'Bbm Eb Gb F Bbm Db F Bbm', pattern: '02', hold: true },
+      { inst: 'organ', vol: 0.03, octave: 3, chords: 'Bbm Eb Gb F Bbm Db F Bbm', pattern: '01', hold: true },
+      { inst: 'bass', vol: 0.2, octave: 2, chords: 'Bbm Eb Gb F Bbm Db F Bbm', pattern: '0 . 0 . 0 . 0 2' },
+    ],
+  },
+  keeper: { // 第2・3章の章ボス。灯守りだったものへの、悲しく速い曲
+    bpm: 144, drums: 'k.hhs.k.k.hhs.tt',
+    tracks: [
+      { inst: 'lead', vol: 0.12, notes: `E5:4 B4:2 E5:2 G5:4 F#5:4 | E5:2 D5:2 C5:4 G4:4 C5:4 | A4:4 C5:4 E5:4 A5:4 | F#5:6 D#5:2 B4:8 |
+        G5:4 F#5:2 E5:2 B5:6 A5:2 | G5:4 E5:4 C5:4 E5:4 | F#5:4 A5:4 C6:4 A5:4 | B5:12 -:4 |
+        C6:6 B5:2 G5:4 E5:4 | D6:6 C6:2 A5:4 F#5:4 | B5:4 G5:4 D5:4 G5:4 | E5:4 G5:4 B5:8 |
+        A5:3 B5:1 C6:4 A5:4 E5:4 | G5:3 A5:1 B5:4 G5:4 E5:4 | F#5:4 G5:2 F#5:2 D#5:4 B4:4 | E5:12 -:4` },
+      { inst: 'organ', vol: 0.045, octave: 3, chords: 'Em C Am B Em C D B C D G Em Am Em B Em', pattern: '012', hold: true },
+      { inst: 'harp', vol: 0.075, octave: 4, chords: 'Em C Am B Em C D B C D G Em Am Em B Em', pattern: '0 1 2 1 3 2 1 2' },
+      { inst: 'bass', vol: 0.27, octave: 2, chords: 'Em C Am B Em C D B C D G Em Am Em B Em', pattern: '0 0 2 0 3 0 2 0' },
+    ],
+  },
   // 1回だけ鳴らす短い曲
   victory: {
     bpm: 126, once: true, drums: 'c...s..tk...s...',
@@ -206,5 +287,8 @@ export const SE = {
   save: [n('sine', 784, 784, 0, 0.1, 0.18), n('sine', 1175, 1175, 0.09, 0.22, 0.18)],
   rest: [n('sine', 523, 523, 0, 0.3, 0.17), n('sine', 440, 440, 0.25, 0.3, 0.17), n('sine', 349, 349, 0.5, 0.6, 0.18)],
   poison: [n('sine', 260, 180, 0, 0.12, 0.2), n('sine', 220, 150, 0.1, 0.14, 0.2)],
+  water: [n('noise', 0, 0, 0, 0.7, 0.42, { lp: 900 }), n('noise', 0, 0, 0.15, 0.5, 0.16, { hp: 2400 }), n('sine', 190, 70, 0, 0.5, 0.2)],
+  toll: [n('sine', 196, 194, 0, 1.1, 0.26), n('sine', 467, 463, 0, 0.8, 0.12), n('triangle', 784, 780, 0, 0.35, 0.1)],
+  soot: [n('noise', 0, 0, 0, 0.5, 0.34, { lp: 700 }), n('sawtooth', 95, 60, 0.05, 0.4, 0.12)],
   join: [n('triangle', 440, 440, 0, 0.14, 0.2), n('triangle', 587, 587, 0.13, 0.14, 0.2), n('triangle', 659, 659, 0.26, 0.14, 0.2), n('triangle', 880, 880, 0.39, 0.45, 0.22)],
 };
